@@ -1,0 +1,8 @@
+"use client";
+import { useCallback, useRef, useState } from "react";
+import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import { CalfRaiseAnalyzer, type CalfRaiseAnalysis } from "@/lib/calfRaiseAnalyzer";
+const INITIAL:CalfRaiseAnalysis={state:"STANDING",reps:0,leftKneeAngle:null,rightKneeAngle:null,leftAnkleAngle:null,rightAnkleAngle:null,leftHeelRiseRatio:null,rightHeelRiseRatio:null,confidence:null,tracking:"out_of_view",feedback:"Unable to assess heel movement"};
+export function useCalfRaiseAnalysis(){const analyzer=useRef<CalfRaiseAnalyzer|null>(null);if(!analyzer.current)analyzer.current=new CalfRaiseAnalyzer();const [analysis,setAnalysis]=useState(INITIAL),current=useRef(analysis);current.current=analysis;
+ const onPoseFrame=useCallback((landmarks:readonly (NormalizedLandmark|undefined)[]|undefined,timestamp:number,width:number,height:number)=>{const next=analyzer.current!.processFrame(landmarks,timestamp,width/height||1),old=current.current;if(old.state!==next.state||old.reps!==next.reps||old.feedback!==next.feedback||old.tracking!==next.tracking||Math.abs((old.leftKneeAngle??-10)-(next.leftKneeAngle??-10))>=1||Math.abs((old.rightKneeAngle??-10)-(next.rightKneeAngle??-10))>=1||Math.abs((old.leftAnkleAngle??-10)-(next.leftAnkleAngle??-10))>=1||Math.abs((old.rightAnkleAngle??-10)-(next.rightAnkleAngle??-10))>=1){current.current=next;setAnalysis(next);}else current.current=next;return next;},[]);
+ const reset=useCallback(()=>{const n=analyzer.current!.resetSession();current.current=n;setAnalysis(n);},[]),suspend=useCallback(()=>{const n=analyzer.current!.resetTracking();current.current=n;setAnalysis(n);},[]);return {analysis,onPoseFrame,reset,suspend};}

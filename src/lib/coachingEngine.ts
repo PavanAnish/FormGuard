@@ -1,7 +1,7 @@
 import type { HandRaiseAnalysis } from "./handRaiseAnalyzer.ts";
 import { DEFAULT_SQUAT_OPTIONS, type SquatAnalysis } from "./squatAnalyzer.ts";
 
-export type CoachingMode = "squat" | "pushup" | "curl" | "jumping_jacks" | "handraise";
+export type CoachingMode = "squat" | "pushup" | "curl" | "jumping_jacks" | "lateral_raise" | "shoulder_press" | "high_knees" | "calf_raise" | "handraise";
 export type CoachingCategory = "tracking" | "camera" | "movement" | "consistency" | "positive" | "test_mode";
 export type ConsistencyTrend = "need_more_reps" | "building_baseline" | "more_consistent" | "less_consistent" | "similar_consistency";
 

@@ -1,0 +1,8 @@
+"use client";
+import { useCallback, useRef, useState } from "react";
+import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import { HighKneesAnalyzer, type HighKneesAnalysis } from "@/lib/highKneesAnalyzer";
+const INITIAL:HighKneesAnalysis={state:"READY",reps:0,leftReps:0,rightReps:0,leftKneeHeightRatio:null,rightKneeHeightRatio:null,leftKneeAngle:null,rightKneeAngle:null,tracking:"out_of_view",feedback:"Unable to assess"};
+export function useHighKneesAnalysis(){const analyzer=useRef<HighKneesAnalyzer|null>(null);if(!analyzer.current)analyzer.current=new HighKneesAnalyzer();const [analysis,setAnalysis]=useState(INITIAL),current=useRef(analysis);current.current=analysis;
+ const onPoseFrame=useCallback((landmarks:readonly (NormalizedLandmark|undefined)[]|undefined,timestamp:number,width:number,height:number)=>{const next=analyzer.current!.processFrame(landmarks,timestamp,width/height||1),old=current.current;if(old.state!==next.state||old.reps!==next.reps||old.leftReps!==next.leftReps||old.rightReps!==next.rightReps||old.feedback!==next.feedback||old.tracking!==next.tracking||Math.abs((old.leftKneeHeightRatio??-10)-(next.leftKneeHeightRatio??-10))>=.02||Math.abs((old.rightKneeHeightRatio??-10)-(next.rightKneeHeightRatio??-10))>=.02||Math.abs((old.leftKneeAngle??-10)-(next.leftKneeAngle??-10))>=1||Math.abs((old.rightKneeAngle??-10)-(next.rightKneeAngle??-10))>=1){current.current=next;setAnalysis(next);}else current.current=next;return next;},[]);
+ const reset=useCallback(()=>{const n=analyzer.current!.resetSession();current.current=n;setAnalysis(n);},[]),suspend=useCallback(()=>{const n=analyzer.current!.resetTracking();current.current=n;setAnalysis(n);},[]);return {analysis,onPoseFrame,reset,suspend};}

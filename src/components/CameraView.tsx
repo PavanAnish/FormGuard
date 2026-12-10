@@ -6,6 +6,10 @@ import { useSquatAnalysis } from "@/hooks/useSquatAnalysis";
 import { usePushUpAnalysis } from "@/hooks/usePushUpAnalysis";
 import { useBicepCurlAnalysis } from "@/hooks/useBicepCurlAnalysis";
 import { useJumpingJackAnalysis } from "@/hooks/useJumpingJackAnalysis";
+import { useLateralRaiseAnalysis } from "@/hooks/useLateralRaiseAnalysis";
+import { useShoulderPressAnalysis } from "@/hooks/useShoulderPressAnalysis";
+import { useHighKneesAnalysis } from "@/hooks/useHighKneesAnalysis";
+import { useCalfRaiseAnalysis } from "@/hooks/useCalfRaiseAnalysis";
 import { useHandRaiseAnalysis } from "@/hooks/useHandRaiseAnalysis";
 import { useCoachingEngine } from "@/hooks/useCoachingEngine";
 import { useVoiceFeedback } from "@/hooks/useVoiceFeedback";
@@ -13,7 +17,7 @@ import { useWorkoutSession } from "@/hooks/useWorkoutSession";
 import type { CompletedWorkoutSession } from "@/lib/workoutSessions";
 
 type CameraState = "idle" | "loading" | "active" | "error";
-type ExerciseMode = "squat" | "pushup" | "curl" | "jumping_jacks" | "handraise";
+type ExerciseMode = "squat" | "pushup" | "curl" | "jumping_jacks" | "lateral_raise" | "shoulder_press" | "high_knees" | "calf_raise" | "handraise";
 
 function cameraErrorMessage(error: unknown): string {
   if (error instanceof DOMException) {
@@ -51,6 +55,10 @@ export function CameraView() {
   const pushUp = usePushUpAnalysis();
   const curl = useBicepCurlAnalysis();
   const jumpingJacks = useJumpingJackAnalysis();
+  const lateralRaise = useLateralRaiseAnalysis();
+  const shoulderPress = useShoulderPressAnalysis();
+  const highKnees = useHighKneesAnalysis();
+  const calfRaise = useCalfRaiseAnalysis();
   const handRaise = useHandRaiseAnalysis();
   const coaching = useCoachingEngine(exerciseMode, cameraState === "active");
   useVoiceFeedback(voiceFeedbackEnabled, coaching.snapshot.feedback);
@@ -68,12 +76,21 @@ export function CameraView() {
     } else if (exerciseMode === "jumping_jacks") {
       const analysis = jumpingJacks.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight);
       session.observeJumpingJacks(analysis);
+    } else if (exerciseMode === "lateral_raise") {
+      const analysis = lateralRaise.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight);
+      session.observeLateralRaise(analysis);
+    } else if (exerciseMode === "shoulder_press") {
+      session.observeShoulderPress(shoulderPress.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight));
+    } else if (exerciseMode === "high_knees") {
+      session.observeHighKnees(highKnees.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight));
+    } else if (exerciseMode === "calf_raise") {
+      session.observeCalfRaise(calfRaise.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight));
     } else {
       const analysis = squat.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight);
       const coached = coaching.onSquatAnalysis(analysis);
       session.observeSquat(analysis, coached.feedback);
     }
-  }, [exerciseMode, session.workout.status, session.observeSquat, session.observePushUp, session.observeCurl, session.observeJumpingJacks, handRaise.onPoseFrame, squat.onPoseFrame, pushUp.onPoseFrame, curl.onPoseFrame, jumpingJacks.onPoseFrame, coaching.onHandRaiseAnalysis, coaching.onSquatAnalysis]);
+  }, [exerciseMode, session.workout.status, session.observeSquat, session.observePushUp, session.observeCurl, session.observeJumpingJacks, session.observeLateralRaise, session.observeShoulderPress, session.observeHighKnees, session.observeCalfRaise, handRaise.onPoseFrame, squat.onPoseFrame, pushUp.onPoseFrame, curl.onPoseFrame, jumpingJacks.onPoseFrame, lateralRaise.onPoseFrame, shoulderPress.onPoseFrame, highKnees.onPoseFrame, calfRaise.onPoseFrame, coaching.onHandRaiseAnalysis, coaching.onSquatAnalysis]);
   const pose = usePoseDetection(videoRef, cameraState === "active", canvasRef, onPoseFrame);
 
   const releaseCamera = useCallback(() => {
@@ -130,6 +147,10 @@ export function CameraView() {
           else if (exerciseMode === "pushup") pushUp.suspend();
           else if (exerciseMode === "curl") curl.suspend();
           else if (exerciseMode === "jumping_jacks") jumpingJacks.suspend();
+          else if (exerciseMode === "lateral_raise") lateralRaise.suspend();
+          else if (exerciseMode === "shoulder_press") shoulderPress.suspend();
+          else if (exerciseMode === "high_knees") highKnees.suspend();
+          else if (exerciseMode === "calf_raise") calfRaise.suspend();
           else handRaise.suspend();
           session.pause();
           releaseCamera();
@@ -159,7 +180,7 @@ export function CameraView() {
       if (cameraRequestRef.current === request) cameraRequestRef.current = null;
     });
     return request;
-  }, [exerciseMode, handRaise.suspend, pushUp.suspend, curl.suspend, jumpingJacks.suspend, releaseCamera, session.pause, squat.suspend]);
+  }, [exerciseMode, handRaise.suspend, pushUp.suspend, curl.suspend, jumpingJacks.suspend, lateralRaise.suspend, shoulderPress.suspend, highKnees.suspend, calfRaise.suspend, releaseCamera, session.pause, squat.suspend]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -172,8 +193,8 @@ export function CameraView() {
   const isCameraActive = cameraState === "active";
   const workoutStatus = session.workout.status;
   const isWorkoutActive = workoutStatus === "running" || workoutStatus === "paused";
-  const displayRepetitions = isWorkoutActive ? session.workout.repetitions : exerciseMode === "squat" ? squat.analysis.reps : exerciseMode === "pushup" ? pushUp.analysis.reps : exerciseMode === "curl" ? curl.analysis.reps : exerciseMode === "jumping_jacks" ? jumpingJacks.analysis.reps : handRaise.analysis.reps;
-  const displayMode = exerciseMode === "squat" ? "Squat" : exerciseMode === "pushup" ? "Push-up" : exerciseMode === "curl" ? "Bicep curl" : exerciseMode === "jumping_jacks" ? "Jumping jacks" : "HandRaise test";
+  const displayRepetitions = isWorkoutActive ? session.workout.repetitions : exerciseMode === "squat" ? squat.analysis.reps : exerciseMode === "pushup" ? pushUp.analysis.reps : exerciseMode === "curl" ? curl.analysis.reps : exerciseMode === "jumping_jacks" ? jumpingJacks.analysis.reps : exerciseMode === "lateral_raise" ? lateralRaise.analysis.reps : exerciseMode === "shoulder_press" ? shoulderPress.analysis.reps : exerciseMode === "high_knees" ? highKnees.analysis.reps : exerciseMode === "calf_raise" ? calfRaise.analysis.reps : handRaise.analysis.reps;
+  const displayMode = exerciseMode === "squat" ? "Squat" : exerciseMode === "pushup" ? "Push-up" : exerciseMode === "curl" ? "Bicep curl" : exerciseMode === "jumping_jacks" ? "Jumping jacks" : exerciseMode === "lateral_raise" ? "Lateral raise" : exerciseMode === "shoulder_press" ? "Shoulder press" : exerciseMode === "high_knees" ? "High knees" : exerciseMode === "calf_raise" ? "Calf raise" : "HandRaise test";
   const formattedTime = `${String(Math.floor(session.workout.elapsedSeconds / 60)).padStart(2, "0")}:${String(session.workout.elapsedSeconds % 60).padStart(2, "0")}`;
 
   const startWorkout = useCallback(async () => {
@@ -183,10 +204,14 @@ export function CameraView() {
     else if (exerciseMode === "pushup") pushUp.reset();
     else if (exerciseMode === "curl") curl.reset();
     else if (exerciseMode === "jumping_jacks") jumpingJacks.reset();
+    else if (exerciseMode === "lateral_raise") lateralRaise.reset();
+    else if (exerciseMode === "shoulder_press") shoulderPress.reset();
+    else if (exerciseMode === "high_knees") highKnees.reset();
+    else if (exerciseMode === "calf_raise") calfRaise.reset();
     else handRaise.reset();
     coaching.reset();
     session.start(exerciseMode);
-  }, [isCameraActive, startCamera, squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, handRaise.reset, coaching.reset, session.start, exerciseMode]);
+  }, [isCameraActive, startCamera, squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, lateralRaise.reset, shoulderPress.reset, highKnees.reset, calfRaise.reset, handRaise.reset, coaching.reset, session.start, exerciseMode]);
 
   const selectExercise = useCallback((mode: ExerciseMode) => {
     setExerciseMode(mode);
@@ -194,10 +219,14 @@ export function CameraView() {
     else if (mode === "pushup") pushUp.reset();
     else if (mode === "curl") curl.reset();
     else if (mode === "jumping_jacks") jumpingJacks.reset();
+    else if (mode === "lateral_raise") lateralRaise.reset();
+    else if (mode === "shoulder_press") shoulderPress.reset();
+    else if (mode === "high_knees") highKnees.reset();
+    else if (mode === "calf_raise") calfRaise.reset();
     else handRaise.reset();
     coaching.reset();
     setEndedSession(undefined);
-  }, [squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, handRaise.reset, coaching.reset]);
+  }, [squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, lateralRaise.reset, shoulderPress.reset, highKnees.reset, calfRaise.reset, handRaise.reset, coaching.reset]);
 
   const pauseWorkout = useCallback(() => {
     session.pause();
@@ -205,8 +234,12 @@ export function CameraView() {
     else if (exerciseMode === "pushup") pushUp.suspend();
     else if (exerciseMode === "curl") curl.suspend();
     else if (exerciseMode === "jumping_jacks") jumpingJacks.suspend();
+    else if (exerciseMode === "lateral_raise") lateralRaise.suspend();
+    else if (exerciseMode === "shoulder_press") shoulderPress.suspend();
+    else if (exerciseMode === "high_knees") highKnees.suspend();
+    else if (exerciseMode === "calf_raise") calfRaise.suspend();
     else handRaise.suspend();
-  }, [session.pause, exerciseMode, squat.suspend, pushUp.suspend, curl.suspend, jumpingJacks.suspend, handRaise.suspend]);
+  }, [session.pause, exerciseMode, squat.suspend, pushUp.suspend, curl.suspend, jumpingJacks.suspend, lateralRaise.suspend, shoulderPress.suspend, highKnees.suspend, calfRaise.suspend, handRaise.suspend]);
 
   const resumeWorkout = useCallback(async () => {
     const cameraReady = isCameraActive || await startCamera();
@@ -215,8 +248,12 @@ export function CameraView() {
     else if (exerciseMode === "pushup") pushUp.suspend();
     else if (exerciseMode === "curl") curl.suspend();
     else if (exerciseMode === "jumping_jacks") jumpingJacks.suspend();
+    else if (exerciseMode === "lateral_raise") lateralRaise.suspend();
+    else if (exerciseMode === "shoulder_press") shoulderPress.suspend();
+    else if (exerciseMode === "high_knees") highKnees.suspend();
+    else if (exerciseMode === "calf_raise") calfRaise.suspend();
     session.resume();
-  }, [isCameraActive, startCamera, exerciseMode, squat.suspend, pushUp.suspend, curl.suspend, jumpingJacks.suspend, session.resume]);
+  }, [isCameraActive, startCamera, exerciseMode, squat.suspend, pushUp.suspend, curl.suspend, jumpingJacks.suspend, lateralRaise.suspend, shoulderPress.suspend, highKnees.suspend, calfRaise.suspend, session.resume]);
 
   const endWorkout = useCallback(() => {
     setEndedSession(session.end());
@@ -228,12 +265,16 @@ export function CameraView() {
     else if (exerciseMode === "pushup") pushUp.reset();
     else if (exerciseMode === "curl") curl.reset();
     else if (exerciseMode === "jumping_jacks") jumpingJacks.reset();
+    else if (exerciseMode === "lateral_raise") lateralRaise.reset();
+    else if (exerciseMode === "shoulder_press") shoulderPress.reset();
+    else if (exerciseMode === "high_knees") highKnees.reset();
+    else if (exerciseMode === "calf_raise") calfRaise.reset();
     else handRaise.reset();
     coaching.reset();
     session.reset(exerciseMode);
     if (!isCameraActive) session.pause();
     setEndedSession(undefined);
-  }, [squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, handRaise.reset, coaching.reset, session.reset, session.pause, exerciseMode, isCameraActive]);
+  }, [squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, lateralRaise.reset, shoulderPress.reset, highKnees.reset, calfRaise.reset, handRaise.reset, coaching.reset, session.reset, session.pause, exerciseMode, isCameraActive]);
 
   const visionMessage = pose.status === "initializing"
     ? "Initializing AI vision..."
@@ -286,7 +327,7 @@ export function CameraView() {
             <ol className="welcome-steps">
               <li><strong>1</strong><span><b>Set your frame</b>Place the camera around hip height and step back until your full body is visible.</span></li>
               <li><strong>2</strong><span><b>Allow camera access</b>Your browser may ask after you select Start camera or Start workout.</span></li>
-              <li><strong>3</strong><span><b>Choose an exercise</b>Select Squat, Push-up, Bicep curl or Jumping jacks, then start your session.</span></li>
+              <li><strong>3</strong><span><b>Choose an exercise</b>Select an exercise, then start your session.</span></li>
             </ol>
             <button type="button" className="text-button welcome-dismiss" onClick={() => setShowWelcome(false)}>Continue to dashboard <span aria-hidden="true">→</span></button>
           </section>
@@ -298,6 +339,10 @@ export function CameraView() {
           <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "pushup" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "pushup"} onClick={() => selectExercise("pushup")}>Push-ups</button>
           <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "curl" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "curl"} onClick={() => selectExercise("curl")}>Bicep curls</button>
           <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "jumping_jacks" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "jumping_jacks"} onClick={() => selectExercise("jumping_jacks")}>Jumping jacks</button>
+          <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "lateral_raise" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "lateral_raise"} onClick={() => selectExercise("lateral_raise")}>Lateral raises</button>
+          <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "shoulder_press" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "shoulder_press"} onClick={() => selectExercise("shoulder_press")}>Shoulder press</button>
+          <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "high_knees" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "high_knees"} onClick={() => selectExercise("high_knees")}>High knees</button>
+          <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "calf_raise" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "calf_raise"} onClick={() => selectExercise("calf_raise")}>Calf raises</button>
           <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "handraise" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "handraise"} onClick={() => selectExercise("handraise")}>HandRaise Test Mode <span className="temporary-tag">TEMP</span></button>
           <span className="selected-mode">SELECTED · {displayMode.toUpperCase()}</span>
         </div>
@@ -306,6 +351,10 @@ export function CameraView() {
           {exerciseMode === "pushup" && <section className="side-card guide-card" aria-label="Push-up setup instructions"><div className="side-card-heading"><span className="card-index">00</span><span>PUSH-UP SETUP</span><span className="heading-rule" /></div><ol className="setup-list"><li><span className="setup-number">1</span><span>Place the camera at hip height, side-on to your body.</span></li><li><span className="setup-number">2</span><span>Keep the near shoulder, elbow, wrist, hip and ankle visible.</span></li><li><span className="setup-number">3</span><span>Start with arms extended, lower until your elbow bends, then return to the top.</span></li></ol><p className="insufficient-note">Tracking needs a clear side view of one shoulder, elbow, wrist, hip and ankle.</p></section>}
           {exerciseMode === "curl" && <section className="side-card guide-card" aria-label="Bicep curl setup instructions"><div className="side-card-heading"><span className="card-index">00</span><span>BICEP CURL SETUP</span><span className="heading-rule" /></div><ol className="setup-list"><li><span className="setup-number">1</span><span>Face the camera or turn slightly so one arm is clearly visible.</span></li><li><span className="setup-number">2</span><span>Keep the near shoulder, elbow, wrist and hip in frame.</span></li><li><span className="setup-number">3</span><span>Begin with the arm extended, curl until the elbow bends, then lower fully.</span></li></ol><p className="insufficient-note">The counter needs a clear view of one shoulder, elbow, wrist and hip.</p></section>}
           {exerciseMode === "jumping_jacks" && <section className="side-card guide-card" aria-label="Jumping-jack setup instructions"><div className="side-card-heading"><span className="card-index">00</span><span>JUMPING-JACK SETUP</span><span className="heading-rule" /></div><ol className="setup-list"><li><span className="setup-number">1</span><span>Face the camera and keep your full body in frame.</span></li><li><span className="setup-number">2</span><span>Keep both shoulders, wrists, hips and ankles visible.</span></li><li><span className="setup-number">3</span><span>Open by raising both arms and separating both feet, then return closed.</span></li></ol><p className="insufficient-note">Both sides of your body need to stay visible for arm and leg measurements.</p></section>}
+          {exerciseMode === "lateral_raise" && <section className="side-card guide-card" aria-label="Lateral raise setup instructions"><div className="side-card-heading"><span className="card-index">00</span><span>LATERAL RAISE SETUP</span><span className="heading-rule" /></div><ol className="setup-list"><li><span className="setup-number">1</span><span>Face the camera with your upper body visible.</span></li><li><span className="setup-number">2</span><span>Keep both shoulders, elbows, wrists and hips in frame.</span></li><li><span className="setup-number">3</span><span>Begin with arms down, raise both arms outward, then lower them fully.</span></li></ol><p className="insufficient-note">Target area: shoulders and arms · Recommended view: front-facing.</p></section>}
+          {exerciseMode === "shoulder_press" && <section className="side-card guide-card" aria-label="Shoulder press setup instructions"><div className="side-card-heading"><span className="card-index">00</span><span>SHOULDER PRESS SETUP</span><span className="heading-rule" /></div><ol className="setup-list"><li><span className="setup-number">1</span><span>Face the camera with your upper body visible.</span></li><li><span className="setup-number">2</span><span>Keep shoulders, elbows, wrists and hips visible on both sides.</span></li><li><span className="setup-number">3</span><span>Start with bent elbows and wrists at shoulder level; press overhead and lower back down.</span></li></ol><p className="insufficient-note">Target area: shoulders and arms · Recommended view: front-facing.</p></section>}
+          {exerciseMode === "high_knees" && <section className="side-card guide-card" aria-label="High knees setup instructions"><div className="side-card-heading"><span className="card-index">00</span><span>HIGH KNEES SETUP</span><span className="heading-rule" /></div><ol className="setup-list"><li><span className="setup-number">1</span><span>Face the camera and keep hips, knees and ankles in frame.</span></li><li><span className="setup-number">2</span><span>Stand far enough back for your lower body to remain visible.</span></li><li><span className="setup-number">3</span><span>Lift one knee toward hip height, return it, then alternate sides.</span></li></ol><p className="insufficient-note">Target area: legs · Recommended view: front-facing with the lower body visible.</p></section>}
+          {exerciseMode === "calf_raise" && <section className="side-card guide-card" aria-label="Calf raise setup instructions"><div className="side-card-heading"><span className="card-index">00</span><span>CALF RAISE SETUP</span><span className="heading-rule" /></div><ol className="setup-list"><li><span className="setup-number">1</span><span>Turn side-on to the camera and keep hips, knees, ankles and feet in frame.</span></li><li><span className="setup-number">2</span><span>Stand still briefly so visible foot landmarks can be assessed.</span></li><li><span className="setup-number">3</span><span>Raise both heels, then lower until your feet return to standing.</span></li></ol><p className="insufficient-note">Target area: lower legs · Side view preferred. Heel movement may be unavailable if the feet are obscured.</p></section>}
           <section className="camera-panel" aria-label="Workout camera">
             <div className="panel-header">
               <div className="panel-title"><span className={`live-dot ${isCameraActive ? "live-dot-on" : ""}`} />
@@ -391,6 +440,14 @@ export function CameraView() {
               <section className="side-card metrics-card" aria-label="Live bicep curl analysis"><div className="side-card-heading"><span className="card-index">01</span><span>LIVE BICEP CURL ANALYSIS</span><span className="heading-rule" /></div><div className="metrics-count-row"><div className="rep-count"><strong>{displayRepetitions}</strong><span>COMPLETED REPS</span></div><div className={`squat-state state-${curl.analysis.state.toLowerCase()}`}><span className="state-dot" />{curl.analysis.state}</div></div><div className="metrics-data-row"><div className="metric-value"><span>ELBOW ANGLE · MEASURED</span><strong>{curl.analysis.elbowAngle === null ? "Unavailable" : `${Math.round(curl.analysis.elbowAngle)}°`}</strong></div><div className="metric-divider"/><div className="metric-value"><span>UPPER ARM DEVIATION · MEASURED</span><strong>{curl.analysis.upperArmDeviation === null ? "Unavailable" : `${Math.round(curl.analysis.upperArmDeviation)}°`}</strong></div></div><div className="tracking-line"><span className={`tracking-indicator tracking-${curl.analysis.tracking}`} /><span>{curl.analysis.feedback}</span>{curl.analysis.side && <span className="tracked-side">{curl.analysis.side} side</span>}</div><div className="metrics-footer"><span>EXTENDED → FLEXED → EXTENDED = ONE REP</span>{!isWorkoutActive && <button type="button" onClick={curl.reset}>Reset</button>}</div></section>
             ) : exerciseMode === "jumping_jacks" ? (
               <section className="side-card metrics-card" aria-label="Live jumping-jack analysis"><div className="side-card-heading"><span className="card-index">01</span><span>LIVE JUMPING-JACK ANALYSIS</span><span className="heading-rule" /></div><div className="metrics-count-row"><div className="rep-count"><strong>{displayRepetitions}</strong><span>COMPLETED REPS</span></div><div className={`squat-state state-${jumpingJacks.analysis.state.toLowerCase()}`}><span className="state-dot" />{jumpingJacks.analysis.state}</div></div><div className="metrics-data-row"><div className="metric-value"><span>SHOULDER ELEVATION · MEASURED</span><strong>{jumpingJacks.analysis.armElevationAngle === null ? "Unavailable" : `${Math.round(jumpingJacks.analysis.armElevationAngle)}°`}</strong></div><div className="metric-divider"/><div className="metric-value"><span>HIP / LEG ANGLE · MEASURED</span><strong>{jumpingJacks.analysis.legSeparationAngle === null ? "Unavailable" : `${Math.round(jumpingJacks.analysis.legSeparationAngle)}°`}</strong></div></div><div className="tracking-line"><span className={`tracking-indicator tracking-${jumpingJacks.analysis.tracking}`} /><span>{jumpingJacks.analysis.feedback}</span></div><div className="metrics-footer"><span>CLOSED → OPEN → CLOSED = ONE REP</span>{!isWorkoutActive && <button type="button" onClick={jumpingJacks.reset}>Reset</button>}</div></section>
+            ) : exerciseMode === "lateral_raise" ? (
+              <section className="side-card metrics-card" aria-label="Live lateral raise analysis"><div className="side-card-heading"><span className="card-index">01</span><span>LIVE LATERAL RAISE ANALYSIS</span><span className="heading-rule" /></div><div className="metrics-count-row"><div className="rep-count"><strong>{displayRepetitions}</strong><span>COMPLETED REPS</span></div><div className={`squat-state state-${lateralRaise.analysis.state.toLowerCase()}`}><span className="state-dot" />{lateralRaise.analysis.state.replaceAll("_", " ")}</div></div><div className="metrics-data-row"><div className="metric-value"><span>LEFT ARM ELEVATION · MEASURED</span><strong>{lateralRaise.analysis.leftShoulderElevation === null ? "Unavailable" : `${Math.round(lateralRaise.analysis.leftShoulderElevation)}°`}</strong></div><div className="metric-divider"/><div className="metric-value"><span>RIGHT ARM ELEVATION · MEASURED</span><strong>{lateralRaise.analysis.rightShoulderElevation === null ? "Unavailable" : `${Math.round(lateralRaise.analysis.rightShoulderElevation)}°`}</strong></div></div><div className="tracking-line"><span className={`tracking-indicator tracking-${lateralRaise.analysis.tracking}`} /><span>{lateralRaise.analysis.feedback}</span></div><div className="metrics-footer"><span>DOWN → TOP → DOWN = ONE REP</span>{!isWorkoutActive && <button type="button" onClick={lateralRaise.reset}>Reset</button>}</div></section>
+            ) : exerciseMode === "shoulder_press" ? (
+              <section className="side-card metrics-card" aria-label="Live shoulder press analysis"><div className="side-card-heading"><span className="card-index">01</span><span>LIVE SHOULDER PRESS ANALYSIS</span><span className="heading-rule" /></div><div className="metrics-count-row"><div className="rep-count"><strong>{displayRepetitions}</strong><span>COMPLETED REPS</span></div><div className={`squat-state state-${shoulderPress.analysis.state.toLowerCase()}`}><span className="state-dot" />{shoulderPress.analysis.state.replaceAll("_", " ")}</div></div><div className="metrics-data-row"><div className="metric-value"><span>LEFT ELBOW ANGLE · MEASURED</span><strong>{shoulderPress.analysis.leftElbowAngle===null?"Unable to assess":`${Math.round(shoulderPress.analysis.leftElbowAngle)}°`}</strong></div><div className="metric-divider"/><div className="metric-value"><span>RIGHT ELBOW ANGLE · MEASURED</span><strong>{shoulderPress.analysis.rightElbowAngle===null?"Unable to assess":`${Math.round(shoulderPress.analysis.rightElbowAngle)}°`}</strong></div></div><div className="tracking-line"><span className={`tracking-indicator tracking-${shoulderPress.analysis.tracking}`} /><span>{shoulderPress.analysis.feedback}</span></div><div className="metrics-footer"><span>SHOULDER LEVEL → OVERHEAD → SHOULDER LEVEL</span>{!isWorkoutActive&&<button type="button" onClick={shoulderPress.reset}>Reset</button>}</div></section>
+            ) : exerciseMode === "high_knees" ? (
+              <section className="side-card metrics-card" aria-label="Live high knees analysis"><div className="side-card-heading"><span className="card-index">01</span><span>LIVE HIGH KNEES ANALYSIS</span><span className="heading-rule" /></div><div className="metrics-count-row"><div className="rep-count"><strong>{displayRepetitions}</strong><span>TOTAL LIFTS</span></div><div className={`squat-state state-${highKnees.analysis.state.toLowerCase()}`}><span className="state-dot" />{highKnees.analysis.state.replaceAll("_", " ")}</div></div><div className="metrics-data-row"><div className="metric-value"><span>LEFT LEG</span><strong>{isWorkoutActive?session.workout.leftRepetitions:highKnees.analysis.leftReps}</strong></div><div className="metric-divider"/><div className="metric-value"><span>RIGHT LEG</span><strong>{isWorkoutActive?session.workout.rightRepetitions:highKnees.analysis.rightReps}</strong></div></div><div className="metrics-data-row"><div className="metric-value"><span>LEFT KNEE ANGLE · MEASURED</span><strong>{highKnees.analysis.leftKneeAngle===null?"Unable to assess":`${Math.round(highKnees.analysis.leftKneeAngle)}°`}</strong></div><div className="metric-divider"/><div className="metric-value"><span>RIGHT KNEE ANGLE · MEASURED</span><strong>{highKnees.analysis.rightKneeAngle===null?"Unable to assess":`${Math.round(highKnees.analysis.rightKneeAngle)}°`}</strong></div></div><div className="tracking-line"><span className={`tracking-indicator tracking-${highKnees.analysis.tracking}`} /><span>{highKnees.analysis.feedback}</span></div><div className="metrics-footer"><span>ALTERNATE LEFT AND RIGHT KNEE LIFTS</span>{!isWorkoutActive&&<button type="button" onClick={highKnees.reset}>Reset</button>}</div></section>
+            ) : exerciseMode === "calf_raise" ? (
+              <section className="side-card metrics-card" aria-label="Live calf raise analysis"><div className="side-card-heading"><span className="card-index">01</span><span>LIVE CALF RAISE ANALYSIS</span><span className="heading-rule" /></div><div className="metrics-count-row"><div className="rep-count"><strong>{displayRepetitions}</strong><span>COMPLETED REPS</span></div><div className={`squat-state state-${calfRaise.analysis.state.toLowerCase()}`}><span className="state-dot" />{calfRaise.analysis.state.replaceAll("_", " ")}</div></div><div className="metrics-data-row"><div className="metric-value"><span>LEFT ANKLE ANGLE · MEASURED</span><strong>{calfRaise.analysis.leftAnkleAngle===null?"Unable to assess":`${Math.round(calfRaise.analysis.leftAnkleAngle)}°`}</strong></div><div className="metric-divider"/><div className="metric-value"><span>RIGHT ANKLE ANGLE · MEASURED</span><strong>{calfRaise.analysis.rightAnkleAngle===null?"Unable to assess":`${Math.round(calfRaise.analysis.rightAnkleAngle)}°`}</strong></div></div><div className="metrics-data-row"><div className="metric-value"><span>LEFT KNEE ANGLE · SUPPORTING</span><strong>{calfRaise.analysis.leftKneeAngle===null?"Unable to assess":`${Math.round(calfRaise.analysis.leftKneeAngle)}°`}</strong></div><div className="metric-divider"/><div className="metric-value"><span>RIGHT KNEE ANGLE · SUPPORTING</span><strong>{calfRaise.analysis.rightKneeAngle===null?"Unable to assess":`${Math.round(calfRaise.analysis.rightKneeAngle)}°`}</strong></div></div><div className="tracking-line"><span className={`tracking-indicator tracking-${calfRaise.analysis.tracking}`} /><span>{calfRaise.analysis.feedback}</span></div><div className="metrics-footer"><span>STANDING → HEELS RAISED → STANDING</span>{!isWorkoutActive&&<button type="button" onClick={calfRaise.reset}>Reset</button>}</div></section>
             ) : (
               <section className="side-card metrics-card handraise-card" aria-label="Live hand raise analysis">
                 <div className="side-card-heading"><span className="card-index">01</span><span>HAND RAISE TEST</span><span className="heading-rule" /></div>
@@ -415,7 +472,7 @@ export function CameraView() {
               <div className={`coach-category coach-${coaching.snapshot.feedback.category}`}>
                 <span className="coach-category-dot" />{coaching.snapshot.feedback.category.replace("_", " ").toUpperCase()}
               </div>
-              <p className="coach-message" aria-live="polite">{exerciseMode === "pushup" ? pushUp.analysis.feedback : exerciseMode === "curl" ? curl.analysis.feedback : exerciseMode === "jumping_jacks" ? jumpingJacks.analysis.feedback : coaching.snapshot.feedback.message}</p>
+              <p className="coach-message" aria-live="polite">{exerciseMode === "pushup" ? pushUp.analysis.feedback : exerciseMode === "curl" ? curl.analysis.feedback : exerciseMode === "jumping_jacks" ? jumpingJacks.analysis.feedback : exerciseMode === "lateral_raise" ? lateralRaise.analysis.feedback : exerciseMode === "shoulder_press" ? shoulderPress.analysis.feedback : exerciseMode === "high_knees" ? highKnees.analysis.feedback : exerciseMode === "calf_raise" ? calfRaise.analysis.feedback : coaching.snapshot.feedback.message}</p>
               {exerciseMode === "squat" && (
                 <>
                   <div className="consistency-grid">
@@ -451,6 +508,14 @@ export function CameraView() {
             <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />SESSION COMPLETE</p><h2>Good work. <span>Here’s your session.</span></h2></div><button className="text-button" onClick={() => setEndedSession(undefined)}>Dismiss</button></div>
             {session.workout.mode === "handraise" ? (
               <p className="insufficient-note">HandRaise test mode is for movement testing; it is excluded from squat analytics and saved squat history.</p>
+            ) : session.workout.mode === "lateral_raise" ? (
+              <><div className="summary-stats"><div><span>COMPLETED REPS</span><strong>{session.workout.repetitions}</strong></div><div><span>SESSION DURATION</span><strong>{formattedTime}</strong></div><div><span>MEASURED LEFT ARM ELEVATION · PER REP</span><strong>{session.workout.jointAngleMetrics.leftArmElevation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}</strong></div><div><span>TRACKING INTERRUPTIONS</span><strong>{session.workout.trackingInterruptions}</strong></div></div><div className="summary-stats"><div><span>MEASURED RIGHT ARM ELEVATION · PER REP</span><strong>{session.workout.jointAngleMetrics.rightArmElevation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}</strong></div></div><div className="summary-coaching"><span>FEEDBACK EVENTS</span><p>{session.workout.coachingFeedback.length ? [...new Set(session.workout.coachingFeedback)].join(" · ") : "No feedback events were recorded."}</p></div></>
+            ) : session.workout.mode === "shoulder_press" ? (
+              <><div className="summary-stats"><div><span>COMPLETED REPS</span><strong>{session.workout.repetitions}</strong></div><div><span>SESSION DURATION</span><strong>{formattedTime}</strong></div><div><span>MEASURED LEFT ELBOW EXTENSION · PER REP</span><strong>{session.workout.jointAngleMetrics.leftElbowExtension?.map((a)=>`${a.toFixed(1)}°`).join(", ")||"Unavailable"}</strong></div><div><span>TRACKING INTERRUPTIONS</span><strong>{session.workout.trackingInterruptions}</strong></div></div><div className="summary-stats"><div><span>MEASURED RIGHT ELBOW EXTENSION · PER REP</span><strong>{session.workout.jointAngleMetrics.rightElbowExtension?.map((a)=>`${a.toFixed(1)}°`).join(", ")||"Unavailable"}</strong></div></div><div className="summary-coaching"><span>FEEDBACK EVENTS</span><p>{session.workout.coachingFeedback.length?[...new Set(session.workout.coachingFeedback)].join(" · "):"No feedback events were recorded."}</p></div></>
+            ) : session.workout.mode === "high_knees" ? (
+              <><div className="summary-stats"><div><span>TOTAL COMPLETED LIFTS</span><strong>{session.workout.repetitions}</strong></div><div><span>LEFT LEG LIFTS</span><strong>{session.workout.leftRepetitions}</strong></div><div><span>RIGHT LEG LIFTS</span><strong>{session.workout.rightRepetitions}</strong></div><div><span>SESSION DURATION</span><strong>{formattedTime}</strong></div><div><span>TRACKING INTERRUPTIONS</span><strong>{session.workout.trackingInterruptions}</strong></div></div><div className="summary-stats"><div><span>MEASURED LEFT KNEE ANGLES · PER LIFT</span><strong>{session.workout.jointAngleMetrics.leftKneeFlexion?.map((a)=>`${a.toFixed(1)}°`).join(", ")||"Unavailable"}</strong></div><div><span>MEASURED RIGHT KNEE ANGLES · PER LIFT</span><strong>{session.workout.jointAngleMetrics.rightKneeFlexion?.map((a)=>`${a.toFixed(1)}°`).join(", ")||"Unavailable"}</strong></div></div><div className="summary-coaching"><span>FEEDBACK EVENTS</span><p>{session.workout.coachingFeedback.length?[...new Set(session.workout.coachingFeedback)].join(" · "):"No feedback events were recorded."}</p></div></>
+            ) : session.workout.mode === "calf_raise" ? (
+              <><div className="summary-stats"><div><span>COMPLETED REPS</span><strong>{session.workout.repetitions}</strong></div><div><span>SESSION DURATION</span><strong>{formattedTime}</strong></div><div><span>TRACKING INTERRUPTIONS</span><strong>{session.workout.trackingInterruptions}</strong></div><div><span>MEASURED LEFT ANKLE ANGLE · PER REP</span><strong>{session.workout.jointAngleMetrics.leftAnkleAngle?.map((a)=>`${a.toFixed(1)}°`).join(", ")||"Unavailable"}</strong></div><div><span>MEASURED RIGHT ANKLE ANGLE · PER REP</span><strong>{session.workout.jointAngleMetrics.rightAnkleAngle?.map((a)=>`${a.toFixed(1)}°`).join(", ")||"Unavailable"}</strong></div></div><div className="summary-coaching"><span>FEEDBACK EVENTS</span><p>{session.workout.coachingFeedback.length?[...new Set(session.workout.coachingFeedback)].join(" · "):"No feedback events were recorded."}</p></div></>
             ) : session.workout.mode === "jumping_jacks" ? (
               <><div className="summary-stats"><div><span>COMPLETED REPS</span><strong>{session.workout.repetitions}</strong></div><div><span>SESSION DURATION</span><strong>{formattedTime}</strong></div><div><span>MEASURED SHOULDER ELEVATION ANGLES</span><strong>{session.workout.jointAngleMetrics.shoulderElevation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}</strong></div><div><span>TRACKING INTERRUPTIONS</span><strong>{session.workout.trackingInterruptions}</strong></div></div><div className="summary-stats"><div><span>MEASURED HIP / LEG ANGLES</span><strong>{session.workout.jointAngleMetrics.hipLegSeparation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}</strong></div></div><div className="summary-coaching"><span>FEEDBACK EVENTS</span><p>{session.workout.coachingFeedback.length ? [...new Set(session.workout.coachingFeedback)].join(" · ") : "No feedback events were recorded."}</p></div></>
             ) : session.workout.mode === "pushup" || session.workout.mode === "curl" ? (
@@ -474,16 +539,16 @@ export function CameraView() {
         <div className="analytics-layout">
           <section className="analytics-section" aria-label="Workout analytics">
             <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />MEASURED WORKOUT DATA</p><h2>Session <span>analytics.</span></h2></div><span className="analytics-caption">LOCAL TO THIS DEVICE</span></div>
-            {exerciseMode === "squat" && (isWorkoutActive || workoutStatus === "ended") ? <AngleChart angles={session.workout.bottomAngles} /> : exerciseMode === "curl" && (isWorkoutActive || workoutStatus === "ended") ? <p className="insufficient-note">Measured elbow angles at completed curl flexion: {session.workout.jointAngles.length ? session.workout.jointAngles.map((angle) => `${angle.toFixed(1)}°`).join(", ") : "No completed curl measurements yet."}</p> : exerciseMode === "jumping_jacks" && (isWorkoutActive || workoutStatus === "ended") ? <p className="insufficient-note">Measured shoulder elevation: {session.workout.jointAngleMetrics.shoulderElevation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}. Hip / leg angle: {session.workout.jointAngleMetrics.hipLegSeparation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}.</p> : <p className="insufficient-note">Live measured joint angles will appear here after a completed repetition.</p>}
+            {exerciseMode === "squat" && (isWorkoutActive || workoutStatus === "ended") ? <AngleChart angles={session.workout.bottomAngles} /> : exerciseMode === "curl" && (isWorkoutActive || workoutStatus === "ended") ? <p className="insufficient-note">Measured elbow angles at completed curl flexion: {session.workout.jointAngles.length ? session.workout.jointAngles.map((angle) => `${angle.toFixed(1)}°`).join(", ") : "No completed curl measurements yet."}</p> : exerciseMode === "jumping_jacks" && (isWorkoutActive || workoutStatus === "ended") ? <p className="insufficient-note">Measured shoulder elevation: {session.workout.jointAngleMetrics.shoulderElevation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}. Hip / leg angle: {session.workout.jointAngleMetrics.hipLegSeparation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}.</p> : exerciseMode === "lateral_raise" && (isWorkoutActive || workoutStatus === "ended") ? <p className="insufficient-note">Measured left-arm elevation: {session.workout.jointAngleMetrics.leftArmElevation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}. Right-arm elevation: {session.workout.jointAngleMetrics.rightArmElevation?.map((angle) => `${angle.toFixed(1)}°`).join(", ") || "Unavailable"}.</p> : <p className="insufficient-note">Live measured joint angles will appear here after a completed repetition.</p>}
             <p className="analytics-footnote">Displayed angles are measured from visible landmarks and recorded when a repetition completes. No estimates are added.</p>
           </section>
           <section className="analytics-section history-section" aria-label="Previous workout sessions">
             <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />ON THIS DEVICE</p><h2>Previous <span>sessions.</span></h2></div><span className="history-count">{session.history.length} SAVED</span></div>
             {session.history.length ? <ul className="history-list">{session.history.map((item) => <li key={item.id}>
               <div className="history-date"><strong>{new Date(item.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</strong><span>{new Date(item.date).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</span></div>
-              <div className="history-numbers"><strong>{item.exercise === "pushup" ? "Push-up" : item.exercise === "curl" ? "Bicep curl" : item.exercise === "jumping_jacks" ? "Jumping jacks" : "Squat"} <small>EXERCISE</small></strong><strong>{item.repetitions} <small>REPS</small></strong><strong>{Math.floor(item.durationSeconds / 60)}:{String(item.durationSeconds % 60).padStart(2, "0")} <small>TIME</small></strong></div>
+              <div className="history-numbers"><strong>{item.exercise === "pushup" ? "Push-up" : item.exercise === "curl" ? "Bicep curl" : item.exercise === "jumping_jacks" ? "Jumping jacks" : item.exercise === "lateral_raise" ? "Lateral raise" : item.exercise === "shoulder_press" ? "Shoulder press" : item.exercise === "high_knees" ? "High knees" : item.exercise === "calf_raise" ? "Calf raise" : "Squat"} <small>EXERCISE</small></strong><strong>{item.repetitions} <small>REPS</small></strong><strong>{Math.floor(item.durationSeconds / 60)}:{String(item.durationSeconds % 60).padStart(2, "0")} <small>TIME</small></strong></div>
               <button className="text-button" aria-label={`Delete session from ${new Date(item.date).toLocaleDateString()}`} onClick={() => session.deleteHistory(item.id)}>Delete</button>
-            </li>)}</ul> : <p className="insufficient-note">Completed squat sessions saved on this device will appear here.</p>}
+            </li>)}</ul> : <p className="insufficient-note">Completed workout sessions saved on this device will appear here.</p>}
           </section>
         </div>
 

@@ -3,12 +3,14 @@ export interface CompletedWorkoutSession {
   date: string;
   durationSeconds: number;
   repetitions: number;
+  leftRepetitions?: number;
+  rightRepetitions?: number;
   bottomAngles: number[];
   averageBottomAngle: number | null;
   depthDifferences: number[];
   trackingInterruptions: number;
   coachingFeedback: string[];
-  exercise?: "squat" | "pushup" | "curl" | "jumping_jacks";
+  exercise?: "squat" | "pushup" | "curl" | "jumping_jacks" | "lateral_raise" | "shoulder_press" | "high_knees" | "calf_raise";
   jointAngles?: number[];
   jointAngleMetrics?: Record<string, number[]>;
 }
@@ -76,12 +78,14 @@ export function isCompletedWorkoutSession(value: unknown): value is CompletedWor
   return typeof session.id === "string" && typeof session.date === "string" && Number.isFinite(Date.parse(session.date)) &&
     Number.isFinite(session.durationSeconds) && (session.durationSeconds ?? -1) >= 0 &&
     Number.isInteger(session.repetitions) && (session.repetitions ?? -1) >= 0 &&
+    (session.leftRepetitions === undefined || Number.isInteger(session.leftRepetitions) && session.leftRepetitions >= 0) &&
+    (session.rightRepetitions === undefined || Number.isInteger(session.rightRepetitions) && session.rightRepetitions >= 0) &&
     Array.isArray(session.bottomAngles) && session.bottomAngles.every(validAngle) &&
     (session.averageBottomAngle === null || validAngle(session.averageBottomAngle)) &&
     Array.isArray(session.depthDifferences) && session.depthDifferences.every((angle) => validAngle(angle) && angle <= 180) &&
     Number.isInteger(session.trackingInterruptions) && (session.trackingInterruptions ?? -1) >= 0 &&
     Array.isArray(session.coachingFeedback) && session.coachingFeedback.every((message) => typeof message === "string") &&
-    (session.exercise === undefined || session.exercise === "squat" || session.exercise === "pushup" || session.exercise === "curl" || session.exercise === "jumping_jacks") &&
+    (session.exercise === undefined || session.exercise === "squat" || session.exercise === "pushup" || session.exercise === "curl" || session.exercise === "jumping_jacks" || session.exercise === "lateral_raise" || session.exercise === "shoulder_press" || session.exercise === "high_knees" || session.exercise === "calf_raise") &&
     (session.jointAngles === undefined || Array.isArray(session.jointAngles) && session.jointAngles.every(validAngle)) &&
     (session.jointAngleMetrics === undefined || !!session.jointAngleMetrics && typeof session.jointAngleMetrics === "object" && Object.values(session.jointAngleMetrics).every((angles) => Array.isArray(angles) && angles.every(validAngle)));
 }

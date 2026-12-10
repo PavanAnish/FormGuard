@@ -6,6 +6,10 @@ import type { SquatAnalysis } from "@/lib/squatAnalyzer";
 import type { PushUpAnalysis } from "@/lib/pushUpAnalyzer";
 import type { BicepCurlAnalysis } from "@/lib/bicepCurlAnalyzer";
 import type { JumpingJackAnalysis } from "@/lib/jumpingJackAnalyzer";
+import type { LateralRaiseAnalysis } from "@/lib/lateralRaiseAnalyzer";
+import type { ShoulderPressAnalysis } from "@/lib/shoulderPressAnalyzer";
+import type { HighKneesAnalysis } from "@/lib/highKneesAnalyzer";
+import type { CalfRaiseAnalysis } from "@/lib/calfRaiseAnalyzer";
 import {
   parseCompletedWorkoutSessions,
   SquatSessionAccumulator,
@@ -15,7 +19,7 @@ import {
 } from "@/lib/workoutSessions";
 
 export type WorkoutStatus = "idle" | "running" | "paused" | "ended";
-export type WorkoutMode = "squat" | "pushup" | "curl" | "jumping_jacks" | "handraise";
+export type WorkoutMode = "squat" | "pushup" | "curl" | "jumping_jacks" | "lateral_raise" | "shoulder_press" | "high_knees" | "calf_raise" | "handraise";
 
 interface ActiveWorkout {
   status: WorkoutStatus;
@@ -24,6 +28,8 @@ interface ActiveWorkout {
   accumulatedMs: number;
   elapsedSeconds: number;
   repetitions: number;
+  leftRepetitions: number;
+  rightRepetitions: number;
   bottomAngles: number[];
   jointAngles: number[];
   jointAngleMetrics: Record<string, number[]>;
@@ -33,7 +39,7 @@ interface ActiveWorkout {
 
 const INITIAL_WORKOUT: ActiveWorkout = {
   status: "idle", mode: "squat", startedAt: null, accumulatedMs: 0, elapsedSeconds: 0,
-  repetitions: 0, bottomAngles: [], jointAngles: [], jointAngleMetrics: {}, trackingInterruptions: 0, coachingFeedback: [],
+  repetitions: 0, leftRepetitions: 0, rightRepetitions: 0, bottomAngles: [], jointAngles: [], jointAngleMetrics: {}, trackingInterruptions: 0, coachingFeedback: [],
 };
 
 function elapsedMs(workout: ActiveWorkout, now: number): number {
@@ -57,6 +63,16 @@ export function useWorkoutSession() {
   const curlAngleRef = useRef<number | null>(null);
   const jackArmAngleRef = useRef<number | null>(null);
   const jackLegAngleRef = useRef<number | null>(null);
+  const lateralLeftPeakRef = useRef<number | null>(null);
+  const lateralRightPeakRef = useRef<number | null>(null);
+  const shoulderLeftPeakRef = useRef<number | null>(null);
+  const shoulderRightPeakRef = useRef<number | null>(null);
+  const highKneeLeftAngleRef = useRef<number | null>(null);
+  const highKneeRightAngleRef = useRef<number | null>(null);
+  const highKneeLeftCountRef = useRef(0);
+  const highKneeRightCountRef = useRef(0);
+  const calfLeftPeakRef = useRef<number | null>(null);
+  const calfRightPeakRef = useRef<number | null>(null);
 
   useEffect(() => {
     try {
@@ -84,7 +100,7 @@ export function useWorkoutSession() {
     workoutRef.current = next;
     accumulatorRef.current!.reset();
     lastFeedbackRef.current = "";
-    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null; jackArmAngleRef.current = null; jackLegAngleRef.current = null;
+    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null; jackArmAngleRef.current = null; jackLegAngleRef.current = null; lateralLeftPeakRef.current = null; lateralRightPeakRef.current = null; shoulderLeftPeakRef.current = null; shoulderRightPeakRef.current = null; highKneeLeftAngleRef.current = null; highKneeRightAngleRef.current = null; highKneeLeftCountRef.current = 0; highKneeRightCountRef.current = 0; calfLeftPeakRef.current = null; calfRightPeakRef.current = null;
     setWorkout(next);
   }, []);
 
@@ -110,7 +126,7 @@ export function useWorkoutSession() {
     workoutRef.current = next;
     accumulatorRef.current!.reset();
     lastFeedbackRef.current = "";
-    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null; jackArmAngleRef.current = null; jackLegAngleRef.current = null;
+    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null; jackArmAngleRef.current = null; jackLegAngleRef.current = null; lateralLeftPeakRef.current = null; lateralRightPeakRef.current = null; shoulderLeftPeakRef.current = null; shoulderRightPeakRef.current = null; highKneeLeftAngleRef.current = null; highKneeRightAngleRef.current = null; highKneeLeftCountRef.current = 0; highKneeRightCountRef.current = 0; calfLeftPeakRef.current = null; calfRightPeakRef.current = null;
     setWorkout(next);
   }, []);
 
@@ -155,6 +171,96 @@ export function useWorkoutSession() {
       lastFeedbackRef.current = analysis.feedback;
       next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) };
     }
+    if (next !== current) { workoutRef.current = next; setWorkout(next); }
+  }, []);
+
+  const observeLateralRaise = useCallback((analysis: LateralRaiseAnalysis) => {
+    const current = workoutRef.current;
+    if (current.status !== "running" || current.mode !== "lateral_raise") return;
+    let next = current;
+    if (lastTrackingRef.current === "tracked" && analysis.tracking !== "tracked") next = { ...next, trackingInterruptions: next.trackingInterruptions + 1 };
+    lastTrackingRef.current = analysis.tracking;
+    if (analysis.state === "TOP_POSITION" && analysis.tracking === "tracked") {
+      if (analysis.leftShoulderElevation !== null) lateralLeftPeakRef.current = lateralLeftPeakRef.current === null ? analysis.leftShoulderElevation : Math.max(lateralLeftPeakRef.current, analysis.leftShoulderElevation);
+      if (analysis.rightShoulderElevation !== null) lateralRightPeakRef.current = lateralRightPeakRef.current === null ? analysis.rightShoulderElevation : Math.max(lateralRightPeakRef.current, analysis.rightShoulderElevation);
+    }
+    if (analysis.tracking !== "tracked") { lateralLeftPeakRef.current = null; lateralRightPeakRef.current = null; }
+    if (analysis.reps > current.repetitions) {
+      const measurements = { ...next.jointAngleMetrics };
+      if (lateralLeftPeakRef.current !== null) measurements.leftArmElevation = [...(measurements.leftArmElevation ?? []), lateralLeftPeakRef.current];
+      if (lateralRightPeakRef.current !== null) measurements.rightArmElevation = [...(measurements.rightArmElevation ?? []), lateralRightPeakRef.current];
+      next = { ...next, repetitions: analysis.reps, jointAngleMetrics: measurements };
+      lateralLeftPeakRef.current = null; lateralRightPeakRef.current = null;
+    }
+    if (analysis.feedback !== "Ready with arms down" && analysis.feedback !== lastFeedbackRef.current) {
+      lastFeedbackRef.current = analysis.feedback;
+      next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) };
+    }
+    if (next !== current) { workoutRef.current = next; setWorkout(next); }
+  }, []);
+
+  const observeShoulderPress = useCallback((analysis: ShoulderPressAnalysis) => {
+    const current = workoutRef.current;
+    if (current.status !== "running" || current.mode !== "shoulder_press") return;
+    let next = current;
+    if (lastTrackingRef.current === "tracked" && analysis.tracking !== "tracked") next = { ...next, trackingInterruptions: next.trackingInterruptions + 1 };
+    lastTrackingRef.current = analysis.tracking;
+    if (analysis.state === "TOP_POSITION" && analysis.tracking === "tracked") {
+      if (analysis.leftElbowAngle !== null) shoulderLeftPeakRef.current = shoulderLeftPeakRef.current === null ? analysis.leftElbowAngle : Math.max(shoulderLeftPeakRef.current, analysis.leftElbowAngle);
+      if (analysis.rightElbowAngle !== null) shoulderRightPeakRef.current = shoulderRightPeakRef.current === null ? analysis.rightElbowAngle : Math.max(shoulderRightPeakRef.current, analysis.rightElbowAngle);
+    }
+    if (analysis.tracking !== "tracked") { shoulderLeftPeakRef.current = null; shoulderRightPeakRef.current = null; }
+    if (analysis.reps > current.repetitions) {
+      const metrics = { ...next.jointAngleMetrics };
+      if (shoulderLeftPeakRef.current !== null) metrics.leftElbowExtension = [...(metrics.leftElbowExtension ?? []), shoulderLeftPeakRef.current];
+      if (shoulderRightPeakRef.current !== null) metrics.rightElbowExtension = [...(metrics.rightElbowExtension ?? []), shoulderRightPeakRef.current];
+      next = { ...next, repetitions: analysis.reps, jointAngleMetrics: metrics };
+      shoulderLeftPeakRef.current = null; shoulderRightPeakRef.current = null;
+    }
+    if (analysis.feedback !== "Ready at shoulder level" && analysis.feedback !== lastFeedbackRef.current) { lastFeedbackRef.current = analysis.feedback; next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) }; }
+    if (next !== current) { workoutRef.current = next; setWorkout(next); }
+  }, []);
+
+  const observeHighKnees = useCallback((analysis: HighKneesAnalysis) => {
+    const current = workoutRef.current;
+    if (current.status !== "running" || current.mode !== "high_knees") return;
+    let next = current;
+    if (lastTrackingRef.current === "tracked" && analysis.tracking !== "tracked") next = { ...next, trackingInterruptions: next.trackingInterruptions + 1 };
+    lastTrackingRef.current = analysis.tracking;
+    if (analysis.state === "LEFT_LIFTED" && analysis.leftKneeAngle !== null) highKneeLeftAngleRef.current = highKneeLeftAngleRef.current === null ? analysis.leftKneeAngle : Math.min(highKneeLeftAngleRef.current, analysis.leftKneeAngle);
+    if (analysis.state === "RIGHT_LIFTED" && analysis.rightKneeAngle !== null) highKneeRightAngleRef.current = highKneeRightAngleRef.current === null ? analysis.rightKneeAngle : Math.min(highKneeRightAngleRef.current, analysis.rightKneeAngle);
+    if (analysis.tracking !== "tracked") { highKneeLeftAngleRef.current = null; highKneeRightAngleRef.current = null; }
+    if (analysis.leftReps > highKneeLeftCountRef.current || analysis.rightReps > highKneeRightCountRef.current) {
+      const metrics = { ...next.jointAngleMetrics };
+      if (analysis.leftReps > highKneeLeftCountRef.current && highKneeLeftAngleRef.current !== null) metrics.leftKneeFlexion = [...(metrics.leftKneeFlexion ?? []), highKneeLeftAngleRef.current];
+      if (analysis.rightReps > highKneeRightCountRef.current && highKneeRightAngleRef.current !== null) metrics.rightKneeFlexion = [...(metrics.rightKneeFlexion ?? []), highKneeRightAngleRef.current];
+      highKneeLeftCountRef.current = analysis.leftReps; highKneeRightCountRef.current = analysis.rightReps;
+      next = { ...next, repetitions: analysis.reps, leftRepetitions: analysis.leftReps, rightRepetitions: analysis.rightReps, jointAngleMetrics: metrics };
+      highKneeLeftAngleRef.current = null; highKneeRightAngleRef.current = null;
+    }
+    if (analysis.feedback !== "Ready to begin" && analysis.feedback !== lastFeedbackRef.current) { lastFeedbackRef.current = analysis.feedback; next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) }; }
+    if (next !== current) { workoutRef.current = next; setWorkout(next); }
+  }, []);
+
+  const observeCalfRaise = useCallback((analysis: CalfRaiseAnalysis) => {
+    const current = workoutRef.current;
+    if (current.status !== "running" || current.mode !== "calf_raise") return;
+    let next = current;
+    if (lastTrackingRef.current === "tracked" && analysis.tracking !== "tracked") next = { ...next, trackingInterruptions: next.trackingInterruptions + 1 };
+    lastTrackingRef.current = analysis.tracking;
+    if (analysis.state === "TOP_POSITION" && analysis.tracking === "tracked") {
+      if (analysis.leftAnkleAngle !== null) calfLeftPeakRef.current = calfLeftPeakRef.current === null ? analysis.leftAnkleAngle : Math.max(calfLeftPeakRef.current, analysis.leftAnkleAngle);
+      if (analysis.rightAnkleAngle !== null) calfRightPeakRef.current = calfRightPeakRef.current === null ? analysis.rightAnkleAngle : Math.max(calfRightPeakRef.current, analysis.rightAnkleAngle);
+    }
+    if (analysis.tracking !== "tracked") { calfLeftPeakRef.current = null; calfRightPeakRef.current = null; }
+    if (analysis.reps > current.repetitions) {
+      const metrics = { ...next.jointAngleMetrics };
+      if (calfLeftPeakRef.current !== null) metrics.leftAnkleAngle = [...(metrics.leftAnkleAngle ?? []), calfLeftPeakRef.current];
+      if (calfRightPeakRef.current !== null) metrics.rightAnkleAngle = [...(metrics.rightAnkleAngle ?? []), calfRightPeakRef.current];
+      next = { ...next, repetitions: analysis.reps, jointAngleMetrics: metrics };
+      calfLeftPeakRef.current = null; calfRightPeakRef.current = null;
+    }
+    if (analysis.feedback !== "Ready with heels down" && analysis.feedback !== "Hold a steady standing position to assess your feet." && analysis.feedback !== lastFeedbackRef.current) { lastFeedbackRef.current = analysis.feedback; next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) }; }
     if (next !== current) { workoutRef.current = next; setWorkout(next); }
   }, []);
 
@@ -204,7 +310,9 @@ export function useWorkoutSession() {
       depthDifferences: current.mode === "squat" ? summary.differences : [], trackingInterruptions: current.trackingInterruptions,
       coachingFeedback: [...current.coachingFeedback], exercise: current.mode,
       ...((current.mode === "pushup" || current.mode === "curl") ? { jointAngles: [...current.jointAngles] } : {}),
-      ...(current.mode === "jumping_jacks" ? { jointAngleMetrics: Object.fromEntries(Object.entries(current.jointAngleMetrics).map(([name, angles]) => [name, [...angles]])) } : {}),
+      ...((current.mode === "jumping_jacks" || current.mode === "lateral_raise") ? { jointAngleMetrics: Object.fromEntries(Object.entries(current.jointAngleMetrics).map(([name, angles]) => [name, [...angles]])) } : {}),
+      ...((current.mode === "shoulder_press" || current.mode === "high_knees" || current.mode === "calf_raise") ? { jointAngleMetrics: Object.fromEntries(Object.entries(current.jointAngleMetrics).map(([name, angles]) => [name, [...angles]])) } : {}),
+      ...(current.mode === "high_knees" ? { leftRepetitions: current.leftRepetitions, rightRepetitions: current.rightRepetitions } : {}),
     } : null;
     if (record) {
       setHistory((existing) => {
@@ -227,5 +335,5 @@ export function useWorkoutSession() {
     });
   }, []);
 
-  return { workout, history, start, pause, resume, reset, end, observeSquat, observePushUp, observeCurl, observeJumpingJacks, deleteHistory };
+  return { workout, history, start, pause, resume, reset, end, observeSquat, observePushUp, observeCurl, observeJumpingJacks, observeLateralRaise, observeShoulderPress, observeHighKnees, observeCalfRaise, deleteHistory };
 }

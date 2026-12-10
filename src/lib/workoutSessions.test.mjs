@@ -20,6 +20,20 @@ test("session history preserves exercise-specific measured jumping-jack angles",
   assert.deepEqual(parseCompletedWorkoutSessions(JSON.stringify([{ ...jumpingJacks, jointAngleMetrics: { shoulderElevation: [181] } }])), []);
 });
 
+test("session history preserves lateral raise measurements separately by side", () => {
+  const lateralRaise = { ...session, exercise: "lateral_raise", bottomAngles: [], averageBottomAngle: null, depthDifferences: [], jointAngleMetrics: { leftArmElevation: [78.4], rightArmElevation: [80.1] } };
+  assert.deepEqual(parseCompletedWorkoutSessions(JSON.stringify([lateralRaise])), [lateralRaise]);
+});
+
+test("session history preserves shoulder press, high-knees and calf-raise measurements", () => {
+  const base={...session,bottomAngles:[],averageBottomAngle:null,depthDifferences:[]};
+  const shoulderPress={...base,exercise:"shoulder_press",jointAngleMetrics:{leftElbowExtension:[169],rightElbowExtension:[171]}};
+  const highKnees={...base,exercise:"high_knees",leftRepetitions:3,rightRepetitions:2,jointAngleMetrics:{leftKneeFlexion:[88],rightKneeFlexion:[92]}};
+  const calfRaise={...base,exercise:"calf_raise",jointAngleMetrics:{leftAnkleAngle:[112],rightAnkleAngle:[110]}};
+  assert.deepEqual(parseCompletedWorkoutSessions(JSON.stringify([shoulderPress,highKnees,calfRaise])),[shoulderPress,highKnees,calfRaise]);
+  assert.deepEqual(parseCompletedWorkoutSessions(JSON.stringify([{...highKnees,leftRepetitions:-1}])),[]);
+});
+
 test("angle summaries use measured values and pairwise differences", () => {
   assert.deepEqual(summarizeAngles([]), { average: null, differences: [] });
   assert.deepEqual(summarizeAngles([94, 99, 96]), { average: 96.33333333333333, differences: [5, 3] });
