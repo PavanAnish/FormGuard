@@ -34,6 +34,9 @@ export function CameraView() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequestRef = useRef<Promise<boolean> | null>(null);
+  const mountedRef = useRef(false);
+  const cameraTrackEndedHandlerRef = useRef<(() => void) | null>(null);
   const [cameraState, setCameraState] = useState<CameraState>("idle");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [exerciseMode, setExerciseMode] = useState<ExerciseMode>("squat");
@@ -57,58 +60,95 @@ export function CameraView() {
   }, [exerciseMode, session.workout.status, session.observeSquat, handRaise.onPoseFrame, squat.onPoseFrame, coaching.onHandRaiseAnalysis, coaching.onSquatAnalysis]);
   const pose = usePoseDetection(videoRef, cameraState === "active", canvasRef, onPoseFrame);
 
-  const stopCamera = useCallback(() => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
+  const releaseCamera = useCallback(() => {
+    const stream = streamRef.current;
+    if (stream) {
+      stream.getTracks().forEach((track) => {
+        const handler = cameraTrackEndedHandlerRef.current;
+        if (handler) track.removeEventListener("ended", handler);
+        track.stop();
+      });
+    }
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
+  }, []);
+
+  const stopCamera = useCallback(() => {
+    releaseCamera();
     setCameraState("idle");
     setCameraError(null);
-  }, []);
+  }, [releaseCamera]);
 
-  const startCamera = useCallback(async (): Promise<boolean> => {
-    setCameraError(null);
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError(cameraErrorMessage(null));
-      setCameraState("error");
-      return false;
-    }
-
-    setCameraState("loading");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: "user",
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          frameRate: { ideal: 30, max: 30 },
-        },
-      });
-      streamRef.current = stream;
-      const video = videoRef.current;
-      if (!video) {
-        stream.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-        setCameraState("idle");
+  const startCamera = useCallback((): Promise<boolean> => {
+    if (streamRef.current?.active) return Promise.resolve(true);
+    if (cameraRequestRef.current) return cameraRequestRef.current;
+    const request = (async (): Promise<boolean> => {
+      setCameraError(null);
+      if (!navigator.mediaDevices?.getUserMedia) {
+        if (mountedRef.current) {
+          setCameraError(cameraErrorMessage(null));
+          setCameraState("error");
+        }
         return false;
       }
-      video.srcObject = stream;
-      await video.play();
-      setCameraState("active");
-      return true;
-    } catch (error) {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      setCameraError(cameraErrorMessage(error));
-      setCameraState("error");
-      return false;
-    }
-  }, []);
 
-  useEffect(() => () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-  }, []);
+      setCameraState("loading");
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: "user",
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            frameRate: { ideal: 30, max: 30 },
+          },
+        });
+        const video = videoRef.current;
+        if (!mountedRef.current || !video) {
+          stream.getTracks().forEach((track) => track.stop());
+          return false;
+        }
+        streamRef.current = stream;
+        cameraTrackEndedHandlerRef.current = () => {
+          if (exerciseMode === "squat") squat.suspend();
+          else handRaise.suspend();
+          session.pause();
+          releaseCamera();
+          setCameraError("The camera disconnected. Reconnect it and start the camera again.");
+          setCameraState("error");
+        };
+        stream.getTracks().forEach((track) => track.addEventListener("ended", cameraTrackEndedHandlerRef.current!, { once: true }));
+        video.srcObject = stream;
+        await video.play();
+        if (!mountedRef.current || streamRef.current !== stream) {
+          stream.getTracks().forEach((track) => track.stop());
+          return false;
+        }
+        setCameraState("active");
+        return true;
+      } catch (error) {
+        releaseCamera();
+        if (mountedRef.current) {
+          setCameraError(cameraErrorMessage(error));
+          setCameraState("error");
+        }
+        return false;
+      }
+    })();
+    cameraRequestRef.current = request;
+    void request.finally(() => {
+      if (cameraRequestRef.current === request) cameraRequestRef.current = null;
+    });
+    return request;
+  }, [exerciseMode, handRaise.suspend, releaseCamera, session.pause, squat.suspend]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      releaseCamera();
+    };
+  }, [releaseCamera]);
 
   const isCameraActive = cameraState === "active";
   const workoutStatus = session.workout.status;
@@ -129,7 +169,8 @@ export function CameraView() {
   const pauseWorkout = useCallback(() => {
     session.pause();
     if (exerciseMode === "squat") squat.suspend();
-  }, [session.pause, exerciseMode, squat.suspend]);
+    else handRaise.suspend();
+  }, [session.pause, exerciseMode, squat.suspend, handRaise.suspend]);
 
   const resumeWorkout = useCallback(async () => {
     const cameraReady = isCameraActive || await startCamera();
@@ -287,7 +328,7 @@ export function CameraView() {
                   <span>{handRaise.analysis.feedback}</span>
                   <span className="tracked-side">{handRaise.analysis.confidence === null ? "—" : `${Math.round(handRaise.analysis.confidence * 100)}%`}</span>
                 </div>
-                <div className="metrics-footer"><span>ONE RAISE + LOWER CYCLE = ONE REP</span><button type="button" onClick={handRaise.reset}>Reset</button></div>
+                <div className="metrics-footer"><span>ONE RAISE + LOWER CYCLE = ONE REP</span>{!isWorkoutActive && <button type="button" onClick={handRaise.reset}>Reset</button>}</div>
               </section>
             )}
 

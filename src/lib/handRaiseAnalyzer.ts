@@ -105,6 +105,14 @@ export class HandRaiseAnalyzer {
     return this.emptyResult("Move fully into camera view", "out_of_view");
   }
 
+  suspendTracking(): HandRaiseAnalysis {
+    this.leftRaised = null;
+    this.rightRaised = null;
+    this.isArmed = false;
+    this.cycleActive = false;
+    return this.emptyResult("Tracking temporarily lost", "tracking_lost");
+  }
+
   private lostTracking(anySideVisible: boolean): HandRaiseAnalysis {
     this.leftRaised = null;
     this.rightRaised = null;

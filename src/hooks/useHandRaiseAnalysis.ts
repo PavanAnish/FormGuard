@@ -49,5 +49,12 @@ export function useHandRaiseAnalysis() {
     setAnalysis(next);
   }, []);
 
-  return { analysis, onPoseFrame, reset };
+  const suspend = useCallback(() => {
+    const next = analyzerRef.current!.suspendTracking();
+    analysisRef.current = next;
+    lastUiUpdateRef.current = performance.now();
+    setAnalysis(next);
+  }, []);
+
+  return { analysis, onPoseFrame, reset, suspend };
 }

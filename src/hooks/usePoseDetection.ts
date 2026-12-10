@@ -26,14 +26,25 @@ async function acquireLandmarker(): Promise<PoseLandmarkerType> {
       const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
       poseConnections = PoseLandmarker.POSE_CONNECTIONS;
       const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-      return PoseLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
+      const options = {
         runningMode: "VIDEO",
         numPoses: 1,
         minPoseDetectionConfidence: 0.5,
         minPosePresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
-      });
+      } as const;
+      try {
+        return await PoseLandmarker.createFromOptions(vision, {
+          ...options,
+          baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
+        });
+      } catch (gpuError) {
+        console.warn("MediaPipe GPU delegate unavailable; retrying with CPU", gpuError);
+        return PoseLandmarker.createFromOptions(vision, {
+          ...options,
+          baseOptions: { modelAssetPath: MODEL_URL, delegate: "CPU" },
+        });
+      }
     })().catch((error: unknown) => {
       sharedLandmarker = null;
       throw error;

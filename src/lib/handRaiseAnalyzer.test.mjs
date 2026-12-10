@@ -68,6 +68,21 @@ test("re-arms from lowered position after tracking returns, without an accidenta
   assert.equal(analyzer.processFrame(handLandmarks()).reps, 1);
 });
 
+test("suspending a session discards a partial raise cycle but preserves completed reps", () => {
+  const analyzer = new HandRaiseAnalyzer();
+  const initial = handLandmarks();
+  const raised = handLandmarks({ leftRaised: true });
+  analyzer.processFrame(initial);
+  analyzer.processFrame(raised);
+  analyzer.processFrame(initial);
+  analyzer.processFrame(raised);
+  assert.equal(analyzer.suspendTracking().reps, 1);
+  analyzer.processFrame(initial);
+  assert.equal(analyzer.processFrame(initial).reps, 1);
+  analyzer.processFrame(raised);
+  assert.equal(analyzer.processFrame(initial).reps, 2);
+});
+
 test("requires both shoulder-wrist pairs to have usable confidence", () => {
   const analyzer = new HandRaiseAnalyzer();
   const result = analyzer.processFrame(handLandmarks({ leftVisible: false, rightVisible: false }));

@@ -62,11 +62,13 @@ export function useWorkoutSession() {
       const current = workoutRef.current;
       if (current.status !== "running") return;
       setWorkout({ ...current, elapsedSeconds: Math.floor(elapsedMs(current, performance.now()) / 1000) });
-    }, 250);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [workout.status]);
 
   const start = useCallback((mode: WorkoutMode) => {
+    const currentStatus = workoutRef.current.status;
+    if (currentStatus === "running" || currentStatus === "paused") return;
     const now = performance.now();
     const next: ActiveWorkout = { ...INITIAL_WORKOUT, status: "running", mode, startedAt: now };
     workoutRef.current = next;
