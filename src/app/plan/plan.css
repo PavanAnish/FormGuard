@@ -32,36 +32,36 @@
 .plan-week-dot { display: inline-block; width: 7px; height: 7px; margin: 0 8px 0 0; background: var(--plan-coral); vertical-align: 1px; }
 .plan-notice { display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px; margin: 0 0 16px; color: var(--plan-ink); background: var(--plan-yellow); border: 3px solid var(--plan-ink); box-shadow: 3px 3px 0 var(--plan-teal); font-size: 13px; }
 .plan-notice button { border: 0; color: inherit; background: transparent; font-size: 18px; cursor: pointer; }
-.plan-overview { display: grid; grid-template-columns: 1.55fr repeat(3, .7fr) 1.2fr; align-items: center; gap: 18px; padding: 18px 20px; color: var(--plan-ink); background: var(--plan-cream); border: 4px solid var(--plan-ink); box-shadow: 5px 5px 0 var(--plan-teal); }
+.plan-overview { display: grid; grid-template-columns: 1.55fr repeat(3, .7fr) 1.2fr; align-items: center; gap: 18px; padding: 18px 20px; color: var(--plan-cream); background: var(--plan-navy); border: 4px solid var(--plan-ink); box-shadow: 5px 5px 0 var(--plan-yellow); }
 .plan-overview-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .plan-overview-title > div { display: flex; flex-direction: column; gap: 5px; }
-.plan-overview-title strong { font: 800 9px/1.5 var(--label-font, monospace); letter-spacing: .08em; }
-.plan-overview-title span:not(.plan-overview-icon) { color: var(--plan-navy); font: 700 8px/1.5 var(--label-font, monospace); letter-spacing: .07em; }
-.plan-overview-icon { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; color: var(--plan-ink); background: var(--plan-yellow); border: 3px solid var(--plan-ink); box-shadow: 3px 3px 0 var(--plan-teal); font-size: 21px; }
-.plan-stat { display: flex; flex-direction: column; gap: 5px; border-left: 2px dotted rgba(36,49,168,.35); padding-left: 15px; }
-.plan-stat strong { color: var(--plan-coral); font: 700 22px/1.1 var(--display-font, "Courier New", monospace); }
-.plan-stat strong i { color: var(--plan-ink); font: 700 11px var(--label-font, monospace); font-style: normal; }
-.plan-stat span, .plan-consistency span { color: var(--plan-navy); font: 800 8px/1.5 var(--label-font, monospace); letter-spacing: .08em; }
-.plan-consistency { min-width: 0; padding-left: 15px; border-left: 2px dotted rgba(36,49,168,.35); }
+.plan-overview-title strong { font: 800 9px/1.5 var(--label-font, monospace); letter-spacing: .08em; color: var(--plan-cream); }
+.plan-overview-title span:not(.plan-overview-icon) { color: var(--plan-yellow); font: 700 8px/1.5 var(--label-font, monospace); letter-spacing: .07em; }
+.plan-overview-icon { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; color: var(--plan-ink); background: var(--plan-yellow); border: 3px solid var(--plan-ink); box-shadow: 3px 3px 0 var(--plan-coral); font-size: 21px; }
+.plan-stat { display: flex; flex-direction: column; gap: 5px; border-left: 2px dotted rgba(244,241,232,.28); padding-left: 15px; }
+.plan-stat strong { color: var(--plan-yellow); font: 700 22px/1.1 var(--display-font, "Courier New", monospace); }
+.plan-stat strong i { color: var(--plan-cream); font: 700 11px var(--label-font, monospace); font-style: normal; }
+.plan-stat span, .plan-consistency span { color: rgba(244,241,232,.84); font: 800 8px/1.5 var(--label-font, monospace); letter-spacing: .08em; }
+.plan-consistency { min-width: 0; padding-left: 15px; border-left: 2px dotted rgba(244,241,232,.28); }
 .plan-consistency > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
-.plan-consistency strong { color: var(--plan-ink); font: 800 12px var(--label-font, monospace); }
-.plan-progress-track { height: 9px; overflow: hidden; background: rgba(36,49,168,.15); border: 2px solid var(--plan-ink); }
+.plan-consistency strong { color: var(--plan-yellow); font: 800 12px var(--label-font, monospace); }
+.plan-progress-track { height: 9px; overflow: hidden; background: rgba(14,14,20,.45); border: 2px solid var(--plan-ink); }
 .plan-progress-track > span { display: block; height: 100%; background: var(--plan-coral); transition: width .2s steps(5); }
-.plan-profile-action { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 17px; margin-top: 13px; color: var(--plan-ink); background: #e9e6dc; border: 3px solid var(--plan-ink); box-shadow: 3px 3px 0 var(--plan-teal); }
+.plan-profile-action { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 17px; margin-top: 13px; color: var(--plan-cream); background: var(--plan-teal); border: 4px solid var(--plan-ink); box-shadow: 4px 4px 0 var(--plan-coral); }
 .plan-profile-action > div:first-child, .plan-profile-action > div:last-child { display: flex; align-items: center; gap: 11px; }
-.plan-profile-badge { width: 30px; height: 30px; display: grid; place-items: center; flex: 0 0 auto; background: var(--plan-yellow); border: 2px solid var(--plan-ink); font-size: 18px; }
-.plan-profile-action strong { color: var(--plan-navy); font: 800 8px var(--label-font, monospace); letter-spacing: .07em; }
-.plan-profile-action p { margin: 4px 0 0; color: #55545c; font-size: 11px; }
-.plan-profile-action a, .plan-profile-action button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 10px; color: var(--plan-ink); background: var(--plan-yellow); border: 2px solid var(--plan-ink); box-shadow: 2px 2px 0 var(--plan-teal); font: 800 8px var(--label-font, monospace); text-decoration: none; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
-.plan-profile-action button { background: var(--plan-coral); }
-.plan-profile-action a:hover, .plan-profile-action button:hover { background: var(--plan-cream); }
+.plan-profile-badge { width: 30px; height: 30px; display: grid; place-items: center; flex: 0 0 auto; color: var(--plan-ink); background: var(--plan-yellow); border: 2px solid var(--plan-ink); box-shadow: 2px 2px 0 var(--plan-ink); font-size: 18px; }
+.plan-profile-action strong { color: var(--plan-yellow); font: 800 8px var(--label-font, monospace); letter-spacing: .07em; }
+.plan-profile-action p { margin: 4px 0 0; color: rgba(244,241,232,.92); font-size: 11px; }
+.plan-profile-action a, .plan-profile-action button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 10px; color: var(--plan-ink); background: var(--plan-yellow); border: 2px solid var(--plan-ink); box-shadow: 2px 2px 0 var(--plan-ink); font: 800 8px var(--label-font, monospace); text-decoration: none; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.plan-profile-action button { background: var(--plan-coral); color: var(--plan-cream); }
+.plan-profile-action a:hover, .plan-profile-action button:hover { color: var(--plan-ink); background: var(--plan-cream); }
 .plan-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin: 37px 0 17px; }
 .plan-section-head .plan-eyebrow { margin-bottom: 7px; }
 .plan-section-head h2, .plan-today h2 { margin: 0; color: var(--plan-cream); font: 700 17px/1.7 var(--display-font, "Courier New", monospace); text-shadow: 2px 2px 0 var(--plan-teal); }
 .plan-section-head > p { max-width: 340px; margin: 0; color: rgba(244,241,232,.72); font-size: 12px; line-height: 1.55; text-align: right; }
 .plan-days { display: flex; flex-direction: column; gap: 11px; }
-.plan-day { color: var(--plan-ink); background: var(--plan-cream); border: 4px solid var(--plan-ink); box-shadow: 4px 4px 0 var(--plan-teal); }
-.plan-day-open { box-shadow: 5px 5px 0 var(--plan-yellow); }
+.plan-day { color: var(--plan-ink); background: var(--plan-cream); border: 4px solid var(--plan-ink); border-left: 8px solid var(--plan-navy); box-shadow: 4px 4px 0 var(--plan-teal); }
+.plan-day-open { border-left-color: var(--plan-coral); box-shadow: 5px 5px 0 var(--plan-yellow); }
 .plan-day-summary { width: 100%; min-height: 76px; display: grid; grid-template-columns: 43px 108px minmax(145px, 1fr) minmax(135px, .7fr) minmax(80px, auto) 24px; align-items: center; gap: 12px; padding: 11px 16px; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
 .plan-day-summary:hover { background: rgba(245,211,59,.13); }
 .plan-day-index { color: var(--plan-coral); font: 700 16px var(--display-font, "Courier New", monospace); }
@@ -76,8 +76,12 @@
 .plan-status { justify-self: end; padding: 6px 8px; border: 2px solid var(--plan-ink); color: var(--plan-navy); font: 800 7px var(--label-font, monospace); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .plan-day-complete .plan-status-done { color: var(--plan-ink); background: #9ec6aa; }
 .plan-chevron { justify-self: end; color: var(--plan-navy); font: 600 22px var(--label-font, monospace); }
-.plan-day-rest { background: #e8e5db; }
-.plan-day-rest .plan-day-index { color: var(--plan-teal); }
+.plan-day-rest { color: var(--plan-cream); background: #1a2138; border-left-color: var(--plan-teal); }
+.plan-day-rest .plan-day-index { color: var(--plan-yellow); }
+.plan-day-rest .plan-day-main strong { color: var(--plan-cream); }
+.plan-day-rest .plan-day-date small, .plan-day-rest .plan-day-main small, .plan-day-rest .plan-day-meta small, .plan-day-rest .plan-chevron { color: rgba(244,241,232,.72); }
+.plan-day-rest .plan-status { color: var(--plan-yellow); border-color: var(--plan-teal); }
+.plan-day-complete { border-left-color: var(--plan-teal); }
 .plan-day-details { padding: 0 18px 17px; border-top: 3px dotted rgba(36,49,168,.3); }
 .plan-day-tools { min-height: 61px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .plan-title-edit, .plan-reschedule label { display: flex; align-items: center; gap: 10px; color: var(--plan-navy); font: 800 8px var(--label-font, monospace); letter-spacing: .06em; text-transform: uppercase; }
@@ -94,7 +98,7 @@
 .plan-text-button:hover { color: var(--plan-coral); }
 .plan-remove-button { color: #a62d2a; }
 .plan-exercise-list { display: flex; flex-direction: column; gap: 9px; }
-.plan-exercise { padding: 12px 13px 9px; background: #ebe8de; border: 2px solid var(--plan-ink); }
+.plan-exercise { padding: 12px 13px 9px; background: #f7f4ec; border: 2px solid var(--plan-ink); border-left: 5px solid var(--plan-coral); }
 .plan-exercise.is-skipped { opacity: .62; background: #d7d4cc; }
 .plan-exercise-top { display: flex; align-items: center; gap: 10px; }
 .plan-exercise-number { width: 27px; height: 27px; flex: 0 0 auto; display: grid; place-items: center; color: var(--plan-ink); background: var(--plan-yellow); border: 2px solid var(--plan-ink); font: 800 9px var(--label-font, monospace); }
