@@ -47,10 +47,11 @@ export function useSquatAnalysis(enabled: boolean) {
       : Math.abs(previous.confidence - next.confidence) >= CONFIDENCE_UPDATE_DELTA;
     const now = performance.now();
     const urgent = materiallyChanged(previous, next);
-    if (!urgent && (!angleChanged && !confidenceChanged || now - lastUiUpdateRef.current < ANGLE_UPDATE_INTERVAL_MS)) return;
     analysisRef.current = next;
+    if (!urgent && (!angleChanged && !confidenceChanged || now - lastUiUpdateRef.current < ANGLE_UPDATE_INTERVAL_MS)) return next;
     lastUiUpdateRef.current = now;
     setAnalysis(next);
+    return next;
   }, []);
 
   const reset = useCallback(() => {

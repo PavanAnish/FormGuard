@@ -14,6 +14,9 @@ const INITIAL_ANALYSIS: HandRaiseAnalysis = {
   feedback: "Move fully into camera view",
 };
 
+const UI_UPDATE_INTERVAL_MS = 120;
+const CONFIDENCE_UPDATE_DELTA = 0.04;
+
 export function useHandRaiseAnalysis(enabled: boolean) {
   const analyzerRef = useRef<HandRaiseAnalyzer | null>(null);
   if (!analyzerRef.current) analyzerRef.current = new HandRaiseAnalyzer();
@@ -21,20 +24,28 @@ export function useHandRaiseAnalysis(enabled: boolean) {
   const analysisRef = useRef(analysis);
   analysisRef.current = analysis;
 
+  const lastUiUpdateRef = useRef(0);
   const onPoseFrame = useCallback((landmarks: readonly (NormalizedLandmark | undefined)[] | undefined) => {
     const next = analyzerRef.current!.processFrame(landmarks);
     const previous = analysisRef.current;
-    const changed = next.state !== previous.state || next.reps !== previous.reps ||
+    const urgent = next.state !== previous.state || next.reps !== previous.reps ||
       next.leftRaised !== previous.leftRaised || next.rightRaised !== previous.rightRaised ||
-      next.confidence !== previous.confidence || next.tracking !== previous.tracking || next.feedback !== previous.feedback;
-    if (!changed) return;
+      next.tracking !== previous.tracking || next.feedback !== previous.feedback;
+    const confidenceChanged = previous.confidence === null || next.confidence === null
+      ? previous.confidence !== next.confidence
+      : Math.abs(previous.confidence - next.confidence) >= CONFIDENCE_UPDATE_DELTA;
     analysisRef.current = next;
+    const now = performance.now();
+    if (!urgent && (!confidenceChanged || now - lastUiUpdateRef.current < UI_UPDATE_INTERVAL_MS)) return next;
+    lastUiUpdateRef.current = now;
     setAnalysis(next);
+    return next;
   }, []);
 
   const reset = useCallback(() => {
     const next = analyzerRef.current!.resetSession();
     analysisRef.current = next;
+    lastUiUpdateRef.current = performance.now();
     setAnalysis(next);
   }, []);
 
