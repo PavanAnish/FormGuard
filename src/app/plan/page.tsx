@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Navbar } from "@/components/Navbar";
 import { createPersonalizedWorkoutPlan, FITNESS_PROFILE_KEY, isFitnessProfileComplete, parseFitnessProfile, type FitnessProfile } from "@/lib/fitnessProfile";
 import {
   createDefaultWorkoutPlan,
@@ -198,16 +199,7 @@ export default function WorkoutPlanPage() {
 
   return (
     <main className="plan-page">
-      <header className="plan-topbar">
-        <Link className="plan-brand" href="/"><span className="plan-brand-mark"><i /></span>FORMGUARD<span className="plan-brand-light"> / PLAN</span></Link>
-        <nav aria-label="FormGuard sections" className="plan-nav">
-          <Link href="/coach">AI Coach</Link>
-          <Link href="/plan" aria-current="page">Workout Plan</Link>
-          <Link href="/progress">Progress</Link>
-          <Link href="/profile">Profile</Link>
-          <Link href="/">Live Training <span aria-hidden="true">↗</span></Link>
-        </nav>
-      </header>
+      <Navbar current="/plan" />
       <div className="plan-wrap">
         <section className="plan-intro">
           <div>

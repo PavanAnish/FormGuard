@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { Navbar } from "@/components/Navbar";
 import {
   emptyFitnessProfile,
   FITNESS_PROFILE_KEY,
@@ -72,16 +73,7 @@ export default function FitnessProfilePage() {
 
   return (
     <main className="profile-page">
-      <header className="profile-topbar">
-        <Link className="profile-brand" href="/plan"><span className="profile-brand-mark"><i /></span>FORMGUARD<span className="profile-brand-light"> / PROFILE</span></Link>
-        <nav aria-label="FormGuard sections" className="profile-nav">
-          <Link href="/coach">AI Coach</Link>
-          <Link href="/plan">Workout Plan</Link>
-          <Link href="/progress">Progress</Link>
-          <Link href="/profile" aria-current="page">Profile</Link>
-          <Link href="/">Live Training <span aria-hidden="true">↗</span></Link>
-        </nav>
-      </header>
+      <Navbar current="/profile" />
 
       <div className="profile-wrap">
         <section className="profile-intro">

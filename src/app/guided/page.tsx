@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Navbar } from "@/components/Navbar";
 import { FITNESS_PROFILE_KEY, parseFitnessProfile } from "@/lib/fitnessProfile";
 import { GUIDED_WORKOUTS_KEY, parseGuidedWorkouts, type GuidedSetResult, type GuidedWorkoutRecord } from "@/lib/guidedWorkout";
 import { EXERCISES, localDateKey, parseWorkoutPlan, WORKOUT_PLAN_KEY, type PlanExercise, type TrackedExerciseId, type WorkoutPlan } from "@/lib/workoutPlan";
@@ -170,7 +171,7 @@ export default function GuidedWorkoutPage() {
   const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
   return <main className="guided-page">
-    <header className="guided-topbar"><Link className="guided-brand" href="/plan"><span className="guided-brand-mark"><i /></span>FORMGUARD<span className="guided-brand-light"> / GUIDED</span></Link><nav aria-label="FormGuard sections" className="guided-nav"><Link href="/plan">Workout Plan</Link><Link href="/coach">AI Coach</Link><Link href="/progress">Progress</Link><Link href="/">Live Training <span aria-hidden="true">↗</span></Link></nav></header>
+    <Navbar current="/guided" />
     <div className="guided-wrap">
       <div className="guided-heading"><div><p className="guided-eyebrow"><span /> YOUR PLAN, ONE SET AT A TIME</p><h1>{day?.title ?? "Guided workout"}</h1><p>FormGuard will use the existing Live Training analyzer for every set. Detected reps stay separate from your targets.</p></div><span className={`guided-state${isFinished ? " is-done" : ""}`}>{isFinished ? run?.status === "completed" ? "WORKOUT COMPLETE" : "ENDED EARLY" : paused ? "PAUSED" : `${completedSetCount} / ${totalPlannedSets} SETS`}</span></div>
       {notice && <div className="guided-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}

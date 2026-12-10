@@ -21,7 +21,7 @@
 .profile-nav a { padding: 10px 13px; color: var(--profile-cream); font: 700 10px/1.3 var(--label-font, monospace); letter-spacing: .1em; text-decoration: none; text-transform: uppercase; }
 .profile-nav a[aria-current="page"] { color: var(--profile-ink); background: var(--profile-yellow); border: 3px solid var(--profile-ink); box-shadow: 3px 3px 0 var(--profile-teal); }
 .profile-nav a:hover:not([aria-current="page"]) { color: var(--profile-yellow); }
-.profile-wrap { width: min(900px, calc(100% - 48px)); margin: 0 auto; padding: 44px 0 32px; }
+.profile-wrap { width: min(1600px, calc(100% - 48px)); margin: 0 auto; padding: 44px 0 32px; }
 .profile-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .profile-eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 13px; color: var(--profile-yellow); font: 800 9px/1.5 var(--label-font, monospace); letter-spacing: .15em; text-transform: uppercase; }
 .profile-eyebrow > span { width: 19px; height: 4px; background: var(--profile-coral); }

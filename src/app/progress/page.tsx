@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { Navbar } from "@/components/Navbar";
 import { GUIDED_WORKOUTS_KEY, parseGuidedWorkouts, type GuidedWorkoutRecord } from "@/lib/guidedWorkout";
 import { EXERCISES, localDateKey, parseWorkoutPlan, WORKOUT_PLAN_KEY, createDefaultWorkoutPlan, type TrackedExerciseId, type WorkoutPlan } from "@/lib/workoutPlan";
 import { parseCompletedWorkoutSessions, WORKOUT_SESSIONS_KEY, type CompletedWorkoutSession } from "@/lib/workoutSessions";
@@ -115,7 +116,7 @@ export default function ProgressPage() {
   const ratingFor = (item: ActivityItem) => feedback.find((entry) => entry.id === `${item.type}:${item.id}`)?.difficulty ?? null;
 
   return <main className="progress-page">
-    <header className="progress-topbar"><Link className="progress-brand" href="/plan"><span className="progress-brand-mark"><i /></span>FORMGUARD<span className="progress-brand-light"> / PROGRESS</span></Link><nav aria-label="FormGuard sections" className="progress-nav"><Link href="/coach">AI Coach</Link><Link href="/plan">Workout Plan</Link><Link href="/progress" aria-current="page">Progress</Link><Link href="/profile">Profile</Link><Link href="/">Live Training <span aria-hidden="true">↗</span></Link></nav></header>
+    <Navbar current="/progress" />
     <div className="progress-wrap">
       <section className="progress-intro"><div><p className="progress-eyebrow"><span /> YOUR TRAINING, AS RECORDED</p><h1>Progress <em>&amp; history</em></h1><p className="progress-lede">A clear view of saved workouts, detected repetitions, and your own session feedback.</p></div><div className="progress-date">TODAY · {today.toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase()}</div></section>
       {notice && <div className="progress-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss notice">×</button></div>}
