@@ -1,5 +1,5 @@
 import type { HandRaiseAnalysis } from "./handRaiseAnalyzer.ts";
-import type { SquatAnalysis } from "./squatAnalyzer.ts";
+import { DEFAULT_SQUAT_OPTIONS, type SquatAnalysis } from "./squatAnalyzer.ts";
 
 export type CoachingMode = "squat" | "handraise";
 export type CoachingCategory = "tracking" | "camera" | "movement" | "consistency" | "positive" | "test_mode";
@@ -51,7 +51,7 @@ const INITIAL_CONSISTENCY: MovementConsistency = {
 };
 
 export const COACHING_FEEDBACK_COOLDOWN_MS = 2800;
-export const MIN_COACHING_CONFIDENCE = 0.5;
+export const MIN_COACHING_CONFIDENCE = DEFAULT_SQUAT_OPTIONS.minLandmarkConfidence;
 export const CAMERA_POSITION_CONFIDENCE = 0.68;
 
 export class CoachingEngine {
@@ -64,19 +64,29 @@ export class CoachingEngine {
   private previousSquatState: SquatAnalysis["state"] | null = null;
   private previousSquatReps = 0;
   private lastFeedbackEventAt = Number.NEGATIVE_INFINITY;
+  private readonly cooldownMs: number;
 
-  constructor(mode: CoachingMode = "squat", private readonly cooldownMs = COACHING_FEEDBACK_COOLDOWN_MS) {
+  constructor(mode: CoachingMode = "squat", cooldownMs = COACHING_FEEDBACK_COOLDOWN_MS) {
     this.mode = mode;
+    this.cooldownMs = cooldownMs;
   }
 
   setMode(mode: CoachingMode): CoachingSnapshot {
+    if (mode !== this.mode) {
+      this.clearMeasurements();
+      this.feedback = {
+        category: "tracking",
+        message: "Move fully into camera view",
+        priority: 1,
+        eventId: this.feedback.eventId + 1,
+      };
+      this.lastFeedbackEventAt = performanceNow();
+    }
     this.mode = mode;
-    const message = mode === "squat" ? "Move fully into camera view" : "Move fully into camera view";
-    this.setFeedback({ category: "tracking", message }, performanceNow());
     return this.snapshot();
   }
 
-  consumeSquat(analysis: SquatAnalysis, nowMs = performanceNow(), depthThresholdDegrees = 105): CoachingSnapshot {
+  consumeSquat(analysis: SquatAnalysis, nowMs = performanceNow(), depthThresholdDegrees = DEFAULT_SQUAT_OPTIONS.bottomAngle): CoachingSnapshot {
     if (this.mode !== "squat") return this.snapshot();
 
     const reliable = analysis.tracking === "tracked" && analysis.kneeAngle !== null &&
@@ -135,20 +145,15 @@ export class CoachingEngine {
     } else if (analysis.confidence < CAMERA_POSITION_CONFIDENCE) {
       candidate = { category: "camera", message: "Center shoulders and wrists in camera view" };
     } else {
-      candidate = { category: "test_mode", message: "HandRaise tracking active. Squat coaching is paused." };
+      candidate = { category: "test_mode", message: "HandRaise tracking active." };
     }
     this.setFeedback(candidate, nowMs);
     return this.snapshot();
   }
 
   reset(): CoachingSnapshot {
-    this.feedback = INITIAL_FEEDBACK;
-    this.consistency = INITIAL_CONSISTENCY;
-    this.bottomAngles.length = 0;
-    this.depthDifferences.length = 0;
-    this.currentRepBottomAngle = null;
-    this.previousSquatState = null;
-    this.previousSquatReps = 0;
+    this.clearMeasurements();
+    this.feedback = { ...INITIAL_FEEDBACK, eventId: this.feedback.eventId + 1 };
     this.lastFeedbackEventAt = Number.NEGATIVE_INFINITY;
     return this.snapshot();
   }
@@ -185,6 +190,15 @@ export class CoachingEngine {
       measuredReps: this.bottomAngles.length,
     };
     this.currentRepBottomAngle = null;
+  }
+
+  private clearMeasurements(): void {
+    this.consistency = INITIAL_CONSISTENCY;
+    this.bottomAngles.length = 0;
+    this.depthDifferences.length = 0;
+    this.currentRepBottomAngle = null;
+    this.previousSquatState = null;
+    this.previousSquatReps = 0;
   }
 
   private consistencyMessage(): string {
