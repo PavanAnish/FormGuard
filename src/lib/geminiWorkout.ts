@@ -207,7 +207,7 @@ export async function requestGeminiWorkout(
   const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
   if (!apiKey) return { ok: false, reason: "missing_key" };
 
-  const model = options.model ?? process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
+  const model = options.model ?? process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
   const fetcher = options.fetcher ?? fetch;
   let response: Response;
   try {
@@ -222,10 +222,11 @@ export async function requestGeminiWorkout(
         model,
         store: false,
         input: buildWorkoutPrompt(request.profile, request.request),
+        ...(model.startsWith("gemini-3") ? { generation_config: { thinking_level: "low" } } : {}),
         response_format: { type: "text", mime_type: "application/json", schema: WORKOUT_RESPONSE_SCHEMA },
       }),
       cache: "no-store",
-      signal: options.signal ?? AbortSignal.timeout(25_000),
+      signal: options.signal ?? AbortSignal.timeout(40_000),
     });
   } catch (error) {
     return { ok: false, reason: error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "provider_error" };

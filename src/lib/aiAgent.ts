@@ -208,19 +208,21 @@ export async function requestGeminiAgentModel(
 ): Promise<unknown> {
   const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
   if (!apiKey) throw new AgentRequestError("missing_key");
+  const model = options.model ?? process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
   let response: Response;
   try {
     response = await (options.fetcher ?? fetch)("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey, "Api-Revision": "2026-05-20" },
       body: JSON.stringify({
-        model: options.model ?? process.env.GEMINI_MODEL ?? "gemini-3.8-flash",
+        model,
         store: false,
         input,
+        ...(model.startsWith("gemini-3") ? { generation_config: { thinking_level: "low" } } : {}),
         ...(options.tools?.length ? { tools: options.tools } : {}),
       }),
       cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(45_000),
     });
   } catch (error) {
     throw new AgentRequestError(error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "provider_error");
