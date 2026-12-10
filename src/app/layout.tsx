@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: "Your personal, real-time workout form coach.",
 };
 
+
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
