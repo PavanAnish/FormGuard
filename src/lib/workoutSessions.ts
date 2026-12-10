@@ -8,6 +8,8 @@ export interface CompletedWorkoutSession {
   depthDifferences: number[];
   trackingInterruptions: number;
   coachingFeedback: string[];
+  exercise?: "squat" | "pushup";
+  jointAngles?: number[];
 }
 
 export const WORKOUT_SESSIONS_KEY = "formguard.completed-sessions.v1";

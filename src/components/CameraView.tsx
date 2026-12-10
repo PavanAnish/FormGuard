@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePoseDetection, type PoseFrameHandler } from "@/hooks/usePoseDetection";
 import { useSquatAnalysis } from "@/hooks/useSquatAnalysis";
+import { usePushUpAnalysis } from "@/hooks/usePushUpAnalysis";
 import { useHandRaiseAnalysis } from "@/hooks/useHandRaiseAnalysis";
 import { useCoachingEngine } from "@/hooks/useCoachingEngine";
 import { useVoiceFeedback } from "@/hooks/useVoiceFeedback";
@@ -10,7 +11,7 @@ import { useWorkoutSession } from "@/hooks/useWorkoutSession";
 import type { CompletedWorkoutSession } from "@/lib/workoutSessions";
 
 type CameraState = "idle" | "loading" | "active" | "error";
-type ExerciseMode = "squat" | "handraise";
+type ExerciseMode = "squat" | "pushup" | "handraise";
 
 function cameraErrorMessage(error: unknown): string {
   if (error instanceof DOMException) {
@@ -45,6 +46,7 @@ export function CameraView() {
   const [endedSession, setEndedSession] = useState<CompletedWorkoutSession | null | undefined>(undefined);
   const session = useWorkoutSession();
   const squat = useSquatAnalysis();
+  const pushUp = usePushUpAnalysis();
   const handRaise = useHandRaiseAnalysis();
   const coaching = useCoachingEngine(exerciseMode, cameraState === "active");
   useVoiceFeedback(voiceFeedbackEnabled, coaching.snapshot.feedback);
@@ -53,12 +55,15 @@ export function CameraView() {
     if (exerciseMode === "handraise") {
       const analysis = handRaise.onPoseFrame(landmarks);
       coaching.onHandRaiseAnalysis(analysis);
+    } else if (exerciseMode === "pushup") {
+      const analysis = pushUp.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight);
+      session.observePushUp(analysis);
     } else {
       const analysis = squat.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight);
       const coached = coaching.onSquatAnalysis(analysis);
       session.observeSquat(analysis, coached.feedback);
     }
-  }, [exerciseMode, session.workout.status, session.observeSquat, handRaise.onPoseFrame, squat.onPoseFrame, coaching.onHandRaiseAnalysis, coaching.onSquatAnalysis]);
+  }, [exerciseMode, session.workout.status, session.observeSquat, session.observePushUp, handRaise.onPoseFrame, squat.onPoseFrame, pushUp.onPoseFrame, coaching.onHandRaiseAnalysis, coaching.onSquatAnalysis]);
   const pose = usePoseDetection(videoRef, cameraState === "active", canvasRef, onPoseFrame);
 
   const releaseCamera = useCallback(() => {
@@ -112,6 +117,7 @@ export function CameraView() {
         streamRef.current = stream;
         cameraTrackEndedHandlerRef.current = () => {
           if (exerciseMode === "squat") squat.suspend();
+          else if (exerciseMode === "pushup") pushUp.suspend();
           else handRaise.suspend();
           session.pause();
           releaseCamera();
@@ -141,7 +147,7 @@ export function CameraView() {
       if (cameraRequestRef.current === request) cameraRequestRef.current = null;
     });
     return request;
-  }, [exerciseMode, handRaise.suspend, releaseCamera, session.pause, squat.suspend]);
+  }, [exerciseMode, handRaise.suspend, pushUp.suspend, releaseCamera, session.pause, squat.suspend]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -154,31 +160,34 @@ export function CameraView() {
   const isCameraActive = cameraState === "active";
   const workoutStatus = session.workout.status;
   const isWorkoutActive = workoutStatus === "running" || workoutStatus === "paused";
-  const displayRepetitions = isWorkoutActive && exerciseMode === "squat" ? session.workout.repetitions : squat.analysis.reps;
-  const displayMode = exerciseMode === "squat" ? "Squat" : "HandRaise test";
+  const displayRepetitions = isWorkoutActive ? session.workout.repetitions : exerciseMode === "squat" ? squat.analysis.reps : exerciseMode === "pushup" ? pushUp.analysis.reps : handRaise.analysis.reps;
+  const displayMode = exerciseMode === "squat" ? "Squat" : exerciseMode === "pushup" ? "Push-up" : "HandRaise test";
   const formattedTime = `${String(Math.floor(session.workout.elapsedSeconds / 60)).padStart(2, "0")}:${String(session.workout.elapsedSeconds % 60).padStart(2, "0")}`;
 
   const startWorkout = useCallback(async () => {
     const cameraReady = isCameraActive || await startCamera();
     if (!cameraReady) return;
     squat.reset();
+    pushUp.reset();
     handRaise.reset();
     coaching.reset();
     session.start(exerciseMode);
-  }, [isCameraActive, startCamera, squat.reset, handRaise.reset, coaching.reset, session.start, exerciseMode]);
+  }, [isCameraActive, startCamera, squat.reset, pushUp.reset, handRaise.reset, coaching.reset, session.start, exerciseMode]);
 
   const pauseWorkout = useCallback(() => {
     session.pause();
     if (exerciseMode === "squat") squat.suspend();
+    else if (exerciseMode === "pushup") pushUp.suspend();
     else handRaise.suspend();
-  }, [session.pause, exerciseMode, squat.suspend, handRaise.suspend]);
+  }, [session.pause, exerciseMode, squat.suspend, pushUp.suspend, handRaise.suspend]);
 
   const resumeWorkout = useCallback(async () => {
     const cameraReady = isCameraActive || await startCamera();
     if (!cameraReady) return;
     if (exerciseMode === "squat") squat.suspend();
+    else if (exerciseMode === "pushup") pushUp.suspend();
     session.resume();
-  }, [isCameraActive, startCamera, exerciseMode, squat.suspend, session.resume]);
+  }, [isCameraActive, startCamera, exerciseMode, squat.suspend, pushUp.suspend, session.resume]);
 
   const endWorkout = useCallback(() => {
     setEndedSession(session.end());
@@ -187,12 +196,13 @@ export function CameraView() {
 
   const resetWorkout = useCallback(() => {
     squat.reset();
+    pushUp.reset();
     handRaise.reset();
     coaching.reset();
     session.reset(exerciseMode);
     if (!isCameraActive) session.pause();
     setEndedSession(undefined);
-  }, [squat.reset, handRaise.reset, coaching.reset, session.reset, session.pause, exerciseMode, isCameraActive]);
+  }, [squat.reset, pushUp.reset, handRaise.reset, coaching.reset, session.reset, session.pause, exerciseMode, isCameraActive]);
 
   const visionMessage = pose.status === "initializing"
     ? "Initializing AI vision..."

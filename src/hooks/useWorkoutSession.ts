@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoachingFeedback } from "@/lib/coachingEngine";
 import type { SquatAnalysis } from "@/lib/squatAnalyzer";
+import type { PushUpAnalysis } from "@/lib/pushUpAnalyzer";
 import {
   parseCompletedWorkoutSessions,
   SquatSessionAccumulator,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/workoutSessions";
 
 export type WorkoutStatus = "idle" | "running" | "paused" | "ended";
-export type WorkoutMode = "squat" | "handraise";
+export type WorkoutMode = "squat" | "pushup" | "handraise";
 
 interface ActiveWorkout {
   status: WorkoutStatus;
@@ -22,13 +23,14 @@ interface ActiveWorkout {
   elapsedSeconds: number;
   repetitions: number;
   bottomAngles: number[];
+  jointAngles: number[];
   trackingInterruptions: number;
   coachingFeedback: string[];
 }
 
 const INITIAL_WORKOUT: ActiveWorkout = {
   status: "idle", mode: "squat", startedAt: null, accumulatedMs: 0, elapsedSeconds: 0,
-  repetitions: 0, bottomAngles: [], trackingInterruptions: 0, coachingFeedback: [],
+  repetitions: 0, bottomAngles: [], jointAngles: [], trackingInterruptions: 0, coachingFeedback: [],
 };
 
 function elapsedMs(workout: ActiveWorkout, now: number): number {
@@ -47,6 +49,8 @@ export function useWorkoutSession() {
   const accumulatorRef = useRef<SquatSessionAccumulator | null>(null);
   if (!accumulatorRef.current) accumulatorRef.current = new SquatSessionAccumulator();
   const lastFeedbackRef = useRef("");
+  const lastTrackingRef = useRef<string | null>(null);
+  const pushUpAngleRef = useRef<number | null>(null);
 
   useEffect(() => {
     try {
@@ -74,6 +78,7 @@ export function useWorkoutSession() {
     workoutRef.current = next;
     accumulatorRef.current!.reset();
     lastFeedbackRef.current = "";
+    lastTrackingRef.current = null; pushUpAngleRef.current = null;
     setWorkout(next);
   }, []);
 
@@ -99,7 +104,27 @@ export function useWorkoutSession() {
     workoutRef.current = next;
     accumulatorRef.current!.reset();
     lastFeedbackRef.current = "";
+    lastTrackingRef.current = null; pushUpAngleRef.current = null;
     setWorkout(next);
+  }, []);
+
+  const observePushUp = useCallback((analysis: PushUpAnalysis) => {
+    const current = workoutRef.current;
+    if (current.status !== "running" || current.mode !== "pushup") return;
+    let next = current;
+    if (lastTrackingRef.current === "tracked" && analysis.tracking !== "tracked") next = { ...next, trackingInterruptions: next.trackingInterruptions + 1 };
+    lastTrackingRef.current = analysis.tracking;
+    if (analysis.state === "BOTTOM" && analysis.tracking === "tracked" && analysis.elbowAngle !== null) pushUpAngleRef.current = pushUpAngleRef.current === null ? analysis.elbowAngle : Math.min(pushUpAngleRef.current, analysis.elbowAngle);
+    if (analysis.tracking !== "tracked") pushUpAngleRef.current = null;
+    if (analysis.reps > current.repetitions) {
+      next = { ...next, repetitions: analysis.reps, jointAngles: pushUpAngleRef.current === null ? next.jointAngles : [...next.jointAngles, pushUpAngleRef.current] };
+      pushUpAngleRef.current = null;
+    }
+    if (analysis.feedback !== "Ready at top" && analysis.feedback !== lastFeedbackRef.current) {
+      lastFeedbackRef.current = analysis.feedback;
+      next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) };
+    }
+    if (next !== current) { workoutRef.current = next; setWorkout(next); }
   }, []);
 
   const observeSquat = useCallback((analysis: SquatAnalysis, feedback?: CoachingFeedback) => {
@@ -123,11 +148,12 @@ export function useWorkoutSession() {
     if (current.status !== "running" && current.status !== "paused") return null;
     const totalMs = elapsedMs(current, performance.now());
     const summary = summarizeAngles(current.bottomAngles);
-    const record: CompletedWorkoutSession | null = current.mode === "squat" ? {
+    const record: CompletedWorkoutSession | null = current.mode !== "handraise" ? {
       id: sessionId(), date: new Date().toISOString(), durationSeconds: Math.floor(totalMs / 1000),
-      repetitions: current.repetitions, bottomAngles: [...current.bottomAngles], averageBottomAngle: summary.average,
-      depthDifferences: summary.differences, trackingInterruptions: current.trackingInterruptions,
-      coachingFeedback: [...current.coachingFeedback],
+      repetitions: current.repetitions, bottomAngles: current.mode === "squat" ? [...current.bottomAngles] : [], averageBottomAngle: current.mode === "squat" ? summary.average : null,
+      depthDifferences: current.mode === "squat" ? summary.differences : [], trackingInterruptions: current.trackingInterruptions,
+      coachingFeedback: [...current.coachingFeedback], exercise: current.mode,
+      ...(current.mode === "pushup" ? { jointAngles: [...current.jointAngles] } : {}),
     } : null;
     if (record) {
       setHistory((existing) => {
@@ -150,5 +176,5 @@ export function useWorkoutSession() {
     });
   }, []);
 
-  return { workout, history, start, pause, resume, reset, end, observeSquat, deleteHistory };
+  return { workout, history, start, pause, resume, reset, end, observeSquat, observePushUp, deleteHistory };
 }

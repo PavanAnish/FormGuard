@@ -1,4 +1,5 @@
 import { calculateAngle, landmarkConfidence, type Point2D } from "./angleCalculator.ts";
+import type { ExerciseAnalyzer } from "./exerciseAnalyzer.ts";
 
 export type SquatState = "STANDING" | "DESCENDING" | "BOTTOM" | "ASCENDING";
 export type TrackingState = "tracked" | "out_of_view" | "tracking_lost";
@@ -80,7 +81,7 @@ export function selectSquatSide(
   return best;
 }
 
-export class SquatAnalyzer {
+export class SquatAnalyzer implements ExerciseAnalyzer<SquatAnalysis> {
   private readonly options: SquatAnalyzerOptions;
   private state: SquatState = "STANDING";
   private reps = 0;
