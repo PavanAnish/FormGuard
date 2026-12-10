@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePoseDetection, type PoseFrameHandler } from "@/hooks/usePoseDetection";
 import { useSquatAnalysis } from "@/hooks/useSquatAnalysis";
 import { useHandRaiseAnalysis } from "@/hooks/useHandRaiseAnalysis";
+import { useCoachingEngine } from "@/hooks/useCoachingEngine";
+import { useVoiceFeedback } from "@/hooks/useVoiceFeedback";
 
 type CameraState = "idle" | "loading" | "active" | "error";
 type ExerciseMode = "squat" | "handraise";
@@ -33,12 +35,20 @@ export function CameraView() {
   const [cameraState, setCameraState] = useState<CameraState>("idle");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [exerciseMode, setExerciseMode] = useState<ExerciseMode>("squat");
+  const [voiceFeedbackEnabled, setVoiceFeedbackEnabled] = useState(false);
   const squat = useSquatAnalysis(cameraState === "active" && exerciseMode === "squat");
   const handRaise = useHandRaiseAnalysis(cameraState === "active" && exerciseMode === "handraise");
+  const coaching = useCoachingEngine(exerciseMode, cameraState === "active");
+  useVoiceFeedback(voiceFeedbackEnabled, coaching.snapshot.feedback);
   const onPoseFrame = useCallback<PoseFrameHandler>((landmarks, timestampMs, videoWidth, videoHeight) => {
-    if (exerciseMode === "handraise") handRaise.onPoseFrame(landmarks);
-    else squat.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight);
-  }, [exerciseMode, handRaise.onPoseFrame, squat.onPoseFrame]);
+    if (exerciseMode === "handraise") {
+      const analysis = handRaise.onPoseFrame(landmarks);
+      coaching.onHandRaiseAnalysis(analysis);
+    } else {
+      const analysis = squat.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight);
+      coaching.onSquatAnalysis(analysis);
+    }
+  }, [exerciseMode, handRaise.onPoseFrame, squat.onPoseFrame, coaching.onHandRaiseAnalysis, coaching.onSquatAnalysis]);
   const pose = usePoseDetection(videoRef, cameraState === "active", canvasRef, onPoseFrame);
 
   const stopCamera = useCallback(() => {
@@ -216,8 +226,31 @@ export function CameraView() {
               </section>
             )}
 
+            <section className="side-card coaching-card" aria-label="Live coaching">
+              <div className="side-card-heading"><span className="card-index">{exerciseMode === "squat" ? "02" : "02"}</span><span>LIVE COACHING</span><span className="heading-rule" /></div>
+              <div className={`coach-category coach-${coaching.snapshot.feedback.category}`}>
+                <span className="coach-category-dot" />{coaching.snapshot.feedback.category.replace("_", " ").toUpperCase()}
+              </div>
+              <p className="coach-message" aria-live="polite">{coaching.snapshot.feedback.message}</p>
+              {exerciseMode === "squat" && (
+                <>
+                  <div className="consistency-grid">
+                    <div><span>AVG. BOTTOM ANGLE · MEASURED</span><strong>{coaching.snapshot.consistency.averageBottomAngleDegrees === null ? "—" : `${coaching.snapshot.consistency.averageBottomAngleDegrees.toFixed(1)}°`}</strong></div>
+                    <div><span>LAST REP DIFFERENCE · MEASURED</span><strong>{coaching.snapshot.consistency.depthDifferenceDegrees === null ? "—" : `${coaching.snapshot.consistency.depthDifferenceDegrees.toFixed(1)}°`}</strong></div>
+                  </div>
+                  <div className="consistency-trend"><span>CONSISTENCY TREND</span><strong>{coaching.snapshot.consistency.trend.replaceAll("_", " ")}</strong></div>
+                  <div className="alignment-row"><span>KNEE ALIGNMENT</span><strong>{coaching.snapshot.alignment}</strong></div>
+                </>
+              )}
+              <div className="voice-row"><span>VOICE FEEDBACK <em>{voiceFeedbackEnabled ? "ON" : "OFF"}</em></span>
+                <button type="button" className={`voice-toggle ${voiceFeedbackEnabled ? "voice-toggle-on" : ""}`} aria-pressed={voiceFeedbackEnabled} onClick={() => setVoiceFeedbackEnabled((value) => !value)}>
+                  <span className="voice-toggle-knob" />{voiceFeedbackEnabled ? "Enabled" : "Enable"}
+                </button>
+              </div>
+            </section>
+
             <section className="side-card guide-card">
-              <div className="side-card-heading"><span className="card-index">02</span><span>QUICK SETUP</span><span className="heading-rule" /></div>
+              <div className="side-card-heading"><span className="card-index">03</span><span>QUICK SETUP</span><span className="heading-rule" /></div>
               <ol className="setup-list">
                 <li><span className="setup-number">1</span><span>Place your device at hip height</span></li>
                 <li><span className="setup-number">2</span><span>Step back until your full body is in frame</span></li>
