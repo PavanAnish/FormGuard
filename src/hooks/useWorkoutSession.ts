@@ -5,6 +5,7 @@ import type { CoachingFeedback } from "@/lib/coachingEngine";
 import type { SquatAnalysis } from "@/lib/squatAnalyzer";
 import type { PushUpAnalysis } from "@/lib/pushUpAnalyzer";
 import type { BicepCurlAnalysis } from "@/lib/bicepCurlAnalyzer";
+import type { JumpingJackAnalysis } from "@/lib/jumpingJackAnalyzer";
 import {
   parseCompletedWorkoutSessions,
   SquatSessionAccumulator,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/workoutSessions";
 
 export type WorkoutStatus = "idle" | "running" | "paused" | "ended";
-export type WorkoutMode = "squat" | "pushup" | "curl" | "handraise";
+export type WorkoutMode = "squat" | "pushup" | "curl" | "jumping_jacks" | "handraise";
 
 interface ActiveWorkout {
   status: WorkoutStatus;
@@ -25,13 +26,14 @@ interface ActiveWorkout {
   repetitions: number;
   bottomAngles: number[];
   jointAngles: number[];
+  jointAngleMetrics: Record<string, number[]>;
   trackingInterruptions: number;
   coachingFeedback: string[];
 }
 
 const INITIAL_WORKOUT: ActiveWorkout = {
   status: "idle", mode: "squat", startedAt: null, accumulatedMs: 0, elapsedSeconds: 0,
-  repetitions: 0, bottomAngles: [], jointAngles: [], trackingInterruptions: 0, coachingFeedback: [],
+  repetitions: 0, bottomAngles: [], jointAngles: [], jointAngleMetrics: {}, trackingInterruptions: 0, coachingFeedback: [],
 };
 
 function elapsedMs(workout: ActiveWorkout, now: number): number {
@@ -53,6 +55,8 @@ export function useWorkoutSession() {
   const lastTrackingRef = useRef<string | null>(null);
   const pushUpAngleRef = useRef<number | null>(null);
   const curlAngleRef = useRef<number | null>(null);
+  const jackArmAngleRef = useRef<number | null>(null);
+  const jackLegAngleRef = useRef<number | null>(null);
 
   useEffect(() => {
     try {
@@ -80,7 +84,7 @@ export function useWorkoutSession() {
     workoutRef.current = next;
     accumulatorRef.current!.reset();
     lastFeedbackRef.current = "";
-    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null;
+    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null; jackArmAngleRef.current = null; jackLegAngleRef.current = null;
     setWorkout(next);
   }, []);
 
@@ -106,7 +110,7 @@ export function useWorkoutSession() {
     workoutRef.current = next;
     accumulatorRef.current!.reset();
     lastFeedbackRef.current = "";
-    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null;
+    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null; jackArmAngleRef.current = null; jackLegAngleRef.current = null;
     setWorkout(next);
   }, []);
 
@@ -123,6 +127,31 @@ export function useWorkoutSession() {
       curlAngleRef.current = null;
     }
     if (analysis.feedback !== "Ready with arm extended" && analysis.feedback !== lastFeedbackRef.current) {
+      lastFeedbackRef.current = analysis.feedback;
+      next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) };
+    }
+    if (next !== current) { workoutRef.current = next; setWorkout(next); }
+  }, []);
+
+  const observeJumpingJacks = useCallback((analysis: JumpingJackAnalysis) => {
+    const current = workoutRef.current;
+    if (current.status !== "running" || current.mode !== "jumping_jacks") return;
+    let next = current;
+    if (lastTrackingRef.current === "tracked" && analysis.tracking !== "tracked") next = { ...next, trackingInterruptions: next.trackingInterruptions + 1 };
+    lastTrackingRef.current = analysis.tracking;
+    if (analysis.state === "OPEN" && analysis.tracking === "tracked") {
+      if (analysis.armElevationAngle !== null) jackArmAngleRef.current = jackArmAngleRef.current === null ? analysis.armElevationAngle : Math.max(jackArmAngleRef.current, analysis.armElevationAngle);
+      if (analysis.legSeparationAngle !== null) jackLegAngleRef.current = jackLegAngleRef.current === null ? analysis.legSeparationAngle : Math.min(jackLegAngleRef.current, analysis.legSeparationAngle);
+    }
+    if (analysis.tracking !== "tracked") { jackArmAngleRef.current = null; jackLegAngleRef.current = null; }
+    if (analysis.reps > current.repetitions) {
+      const measurements = { ...next.jointAngleMetrics };
+      if (jackArmAngleRef.current !== null) measurements.shoulderElevation = [...(measurements.shoulderElevation ?? []), jackArmAngleRef.current];
+      if (jackLegAngleRef.current !== null) measurements.hipLegSeparation = [...(measurements.hipLegSeparation ?? []), jackLegAngleRef.current];
+      next = { ...next, repetitions: analysis.reps, jointAngleMetrics: measurements };
+      jackArmAngleRef.current = null; jackLegAngleRef.current = null;
+    }
+    if (analysis.feedback !== "Ready to begin" && analysis.feedback !== lastFeedbackRef.current) {
       lastFeedbackRef.current = analysis.feedback;
       next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) };
     }
@@ -175,6 +204,7 @@ export function useWorkoutSession() {
       depthDifferences: current.mode === "squat" ? summary.differences : [], trackingInterruptions: current.trackingInterruptions,
       coachingFeedback: [...current.coachingFeedback], exercise: current.mode,
       ...((current.mode === "pushup" || current.mode === "curl") ? { jointAngles: [...current.jointAngles] } : {}),
+      ...(current.mode === "jumping_jacks" ? { jointAngleMetrics: Object.fromEntries(Object.entries(current.jointAngleMetrics).map(([name, angles]) => [name, [...angles]])) } : {}),
     } : null;
     if (record) {
       setHistory((existing) => {
@@ -197,5 +227,5 @@ export function useWorkoutSession() {
     });
   }, []);
 
-  return { workout, history, start, pause, resume, reset, end, observeSquat, observePushUp, observeCurl, deleteHistory };
+  return { workout, history, start, pause, resume, reset, end, observeSquat, observePushUp, observeCurl, observeJumpingJacks, deleteHistory };
 }

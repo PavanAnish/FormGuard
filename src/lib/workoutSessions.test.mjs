@@ -14,6 +14,12 @@ test("session history parser tolerates malformed storage and filters invalid rec
   assert.deepEqual(parseCompletedWorkoutSessions(JSON.stringify([session, { ...session, repetitions: -1 }])), [session]);
 });
 
+test("session history preserves exercise-specific measured jumping-jack angles", () => {
+  const jumpingJacks = { ...session, exercise: "jumping_jacks", bottomAngles: [], averageBottomAngle: null, depthDifferences: [], jointAngleMetrics: { shoulderElevation: [158.2], hipLegSeparation: [132.7] } };
+  assert.deepEqual(parseCompletedWorkoutSessions(JSON.stringify([jumpingJacks])), [jumpingJacks]);
+  assert.deepEqual(parseCompletedWorkoutSessions(JSON.stringify([{ ...jumpingJacks, jointAngleMetrics: { shoulderElevation: [181] } }])), []);
+});
+
 test("angle summaries use measured values and pairwise differences", () => {
   assert.deepEqual(summarizeAngles([]), { average: null, differences: [] });
   assert.deepEqual(summarizeAngles([94, 99, 96]), { average: 96.33333333333333, differences: [5, 3] });

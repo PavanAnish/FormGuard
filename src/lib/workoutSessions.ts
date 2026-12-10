@@ -8,8 +8,9 @@ export interface CompletedWorkoutSession {
   depthDifferences: number[];
   trackingInterruptions: number;
   coachingFeedback: string[];
-  exercise?: "squat" | "pushup" | "curl";
+  exercise?: "squat" | "pushup" | "curl" | "jumping_jacks";
   jointAngles?: number[];
+  jointAngleMetrics?: Record<string, number[]>;
 }
 
 export const WORKOUT_SESSIONS_KEY = "formguard.completed-sessions.v1";
@@ -80,8 +81,9 @@ export function isCompletedWorkoutSession(value: unknown): value is CompletedWor
     Array.isArray(session.depthDifferences) && session.depthDifferences.every((angle) => validAngle(angle) && angle <= 180) &&
     Number.isInteger(session.trackingInterruptions) && (session.trackingInterruptions ?? -1) >= 0 &&
     Array.isArray(session.coachingFeedback) && session.coachingFeedback.every((message) => typeof message === "string") &&
-    (session.exercise === undefined || session.exercise === "squat" || session.exercise === "pushup" || session.exercise === "curl") &&
-    (session.jointAngles === undefined || Array.isArray(session.jointAngles) && session.jointAngles.every(validAngle));
+    (session.exercise === undefined || session.exercise === "squat" || session.exercise === "pushup" || session.exercise === "curl" || session.exercise === "jumping_jacks") &&
+    (session.jointAngles === undefined || Array.isArray(session.jointAngles) && session.jointAngles.every(validAngle)) &&
+    (session.jointAngleMetrics === undefined || !!session.jointAngleMetrics && typeof session.jointAngleMetrics === "object" && Object.values(session.jointAngleMetrics).every((angles) => Array.isArray(angles) && angles.every(validAngle)));
 }
 
 export function parseCompletedWorkoutSessions(raw: string | null): CompletedWorkoutSession[] {

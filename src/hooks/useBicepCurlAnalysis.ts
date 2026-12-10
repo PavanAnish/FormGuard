@@ -12,7 +12,10 @@ export function useBicepCurlAnalysis() {
   const onPoseFrame = useCallback((landmarks: readonly (NormalizedLandmark | undefined)[] | undefined, timestampMs: number, width: number, height: number) => {
     const next = analyzerRef.current!.processFrame(landmarks, timestampMs, width / height || 1);
     const previous = analysisRef.current;
-    if (previous.state !== next.state || previous.reps !== next.reps || previous.feedback !== next.feedback || previous.tracking !== next.tracking || previous.elbowAngle === null || next.elbowAngle === null || Math.abs(previous.elbowAngle - next.elbowAngle) >= 1) {
+    const angleChanged = previous.elbowAngle === null || next.elbowAngle === null
+      ? previous.elbowAngle !== next.elbowAngle
+      : Math.abs(previous.elbowAngle - next.elbowAngle) >= 1;
+    if (previous.state !== next.state || previous.reps !== next.reps || previous.feedback !== next.feedback || previous.tracking !== next.tracking || angleChanged) {
       analysisRef.current = next; setAnalysis(next);
     } else analysisRef.current = next;
     return next;
