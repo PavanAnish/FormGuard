@@ -77,6 +77,7 @@ export default function FitnessProfilePage() {
         <nav aria-label="FormGuard sections" className="profile-nav">
           <Link href="/coach">AI Coach</Link>
           <Link href="/plan">Workout Plan</Link>
+          <Link href="/progress">Progress</Link>
           <Link href="/profile" aria-current="page">Profile</Link>
           <Link href="/">Live Training <span aria-hidden="true">↗</span></Link>
         </nav>

@@ -203,6 +203,7 @@ export default function WorkoutPlanPage() {
         <nav aria-label="FormGuard sections" className="plan-nav">
           <Link href="/coach">AI Coach</Link>
           <Link href="/plan" aria-current="page">Workout Plan</Link>
+          <Link href="/progress">Progress</Link>
           <Link href="/profile">Profile</Link>
           <Link href="/">Live Training <span aria-hidden="true">↗</span></Link>
         </nav>
@@ -260,6 +261,7 @@ export default function WorkoutPlanPage() {
                     {day.restDay ? <span className="plan-rest-copy">A planned pause is part of a balanced week.</span> : <label className="plan-title-edit">Workout title<input value={day.title} maxLength={80} onChange={(event) => renameDay(day.weekday, event.target.value)} /></label>}
                     <div className="plan-day-actions">
                       {!day.restDay && <>
+                        <Link className="plan-small-button plan-start-guided" href={`/guided?weekday=${day.weekday}`}>Start guided ↗</Link>
                         <button type="button" className="plan-small-button" onClick={() => toggleComplete(day)}>{complete ? "Undo completion" : "Mark complete"}</button>
                         <button type="button" className="plan-small-button" onClick={() => setReschedule(reschedule === day.weekday ? null : day.weekday)}>Reschedule</button>
                       </>}
@@ -302,7 +304,7 @@ export default function WorkoutPlanPage() {
 
         <section className="plan-today">
           <div><p className="plan-eyebrow"><span /> {todayWorkout?.restDay ? "TODAY'S RECOVERY" : "READY WHEN YOU ARE"}</p><h2>{todayWorkout?.restDay ? "Take the space." : todayWorkout?.title}</h2><p>{todayWorkout?.restDay ? "A rest day is part of your plan. Return when it feels right." : `${todayWorkout?.exercises.filter((exercise) => !exercise.skipped).length} exercises · about ${duration(todayWorkout!)} minutes · ${todayWorkout?.category.toLowerCase()}`}</p></div>
-          <div className="plan-today-actions"><button type="button" className="plan-outline-button" onClick={() => { setExpanded(todayWorkout?.weekday ?? 0); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Review workout</button>{!todayWorkout?.restDay && <Link className="plan-primary-button" href="/">Start free training <span>↗</span></Link>}</div>
+          <div className="plan-today-actions"><button type="button" className="plan-outline-button" onClick={() => { setExpanded(todayWorkout?.weekday ?? 0); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Review workout</button>{!todayWorkout?.restDay && <><Link className="plan-primary-button" href={`/guided?weekday=${todayWorkout?.weekday ?? 0}`}>Start guided workout <span>→</span></Link><Link className="plan-outline-button" href="/">Start free training <span>↗</span></Link></>}</div>
         </section>
 
         <footer className="plan-footer"><span>FORMGUARD · TRAIN WITH INTENTION</span><span>YOUR PLAN IS SAVED ON THIS DEVICE</span></footer>

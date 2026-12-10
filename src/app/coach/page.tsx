@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Navbar } from "@/components/Navbar";
 import { WorkoutPlanApproval } from "@/components/WorkoutPlanApproval";
 import { emptyFitnessProfile, FITNESS_PROFILE_KEY, parseFitnessProfile, type FitnessProfile } from "@/lib/fitnessProfile";
 import type { AgentMessage, AgentPlanProposal } from "@/lib/aiAgent";
 import { localDateKey, parseWorkoutPlan, WORKOUT_PLAN_KEY, createDefaultWorkoutPlan, type WorkoutPlan } from "@/lib/workoutPlan";
 import { parseCompletedWorkoutSessions, WORKOUT_SESSIONS_KEY, type CompletedWorkoutSession } from "@/lib/workoutSessions";
+import { parseWorkoutDifficulty, WORKOUT_DIFFICULTY_KEY, type WorkoutDifficultyFeedback } from "@/lib/workoutDifficulty";
 import "./coach.css";
 
 type ChatMessage = AgentMessage & { id: string; tools?: string[] };
@@ -15,6 +17,7 @@ const STARTERS = ["How am I doing this week?", "Help me build a plan for my sche
 export default function CoachPage() {
   const [profile, setProfile] = useState<FitnessProfile>(() => emptyFitnessProfile());
   const [history, setHistory] = useState<CompletedWorkoutSession[]>([]);
+  const [difficultyFeedback, setDifficultyFeedback] = useState<WorkoutDifficultyFeedback[]>([]);
   const [plan, setPlan] = useState<WorkoutPlan>(() => createDefaultWorkoutPlan());
   const [messages, setMessages] = useState<ChatMessage[]>([{ id: "welcome", role: "assistant", text: "Hey, I’m your FormGuard Coach. Ask about your training, your saved progress, or a movement. I can also create a plan preview for you to review." }]);
   const [proposal, setProposal] = useState<AgentPlanProposal | null>(null);
@@ -28,6 +31,7 @@ export default function CoachPage() {
     try {
       setProfile(parseFitnessProfile(window.localStorage.getItem(FITNESS_PROFILE_KEY)));
       setHistory(parseCompletedWorkoutSessions(window.localStorage.getItem(WORKOUT_SESSIONS_KEY)));
+      setDifficultyFeedback(parseWorkoutDifficulty(window.localStorage.getItem(WORKOUT_DIFFICULTY_KEY)));
       setPlan(parseWorkoutPlan(window.localStorage.getItem(WORKOUT_PLAN_KEY)));
     } catch {
       setNotice("Browser storage is unavailable. The Coach can still answer general questions.");
@@ -50,7 +54,7 @@ export default function CoachPage() {
     try {
       const response = await fetch("/api/ai/agent", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, conversation: prior, context: { profile, history, currentPlan: plan, today: localDateKey(new Date()) } }),
+        body: JSON.stringify({ message, conversation: prior, context: { profile, history, difficultyFeedback, currentPlan: plan, today: localDateKey(new Date()) } }),
       });
       const result = await response.json() as { reply?: string; toolsUsed?: string[]; proposal?: AgentPlanProposal; error?: { message?: string } };
       if (!response.ok) throw new Error(result.error?.message || "The Coach could not respond. Please try again.");
@@ -71,12 +75,7 @@ export default function CoachPage() {
   };
 
   return <main className="coach-page">
-    <header className="coach-topbar">
-      <Link className="coach-brand" href="/plan"><span className="coach-brand-mark"><i /></span>FORMGUARD<span className="coach-brand-light"> / COACH</span></Link>
-      <nav aria-label="FormGuard sections" className="coach-nav">
-        <Link href="/coach" aria-current="page">AI Coach</Link><Link href="/plan">Workout Plan</Link><Link href="/profile">Profile</Link><Link href="/">Live Training <span aria-hidden="true">↗</span></Link>
-      </nav>
-    </header>
+    <Navbar current="/coach" />
     <div className="coach-shell">
       <aside className="coach-aside">
         <p className="coach-eyebrow"><span /> PERSONAL TRAINING, IN YOUR CORNER</p>

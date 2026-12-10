@@ -34,6 +34,18 @@ test("controlled tools return profile, actual progress, and verified exercise in
   assert.ok(unknown.error);
 });
 
+test("progress tool exposes user-reported difficulty without presenting it as measured data", async () => {
+  const workout = { id: "session-one", date: "2026-12-11T10:00:00.000Z", durationSeconds: 600, repetitions: 18, bottomAngles: [], averageBottomAngle: null, depthDifferences: [], trackingInterruptions: 0, coachingFeedback: [], exercise: "squat" };
+  const difficultyFeedback = [{ id: "session:session-one", activityType: "session", activityId: "session-one", sessionIds: ["session-one"], difficulty: "hard", reportedAt: "2026-12-11T10:15:00.000Z" }];
+  const validated = validateAgentContext({ ...context, history: [workout], difficultyFeedback });
+  assert.equal(validated.ok, true);
+  const result = await executeAgentTool("getWeeklyProgress", {}, { ...validated.context, hasExistingPlan: true }, { generated: new Map(), generatedCount: 0 });
+  assert.equal(result.completedSessions, 1);
+  assert.equal(result.selfReportedDifficulty.source, "user-reported session feedback; not an inferred measurement");
+  const history = await executeAgentTool("getWorkoutHistory", { limit: 1 }, { ...validated.context, hasExistingPlan: true }, { generated: new Map(), generatedCount: 0 });
+  assert.equal(history.sessions[0].selfReportedDifficulty, "hard");
+});
+
 test("model function calls are executed by the app and tool results are returned for a final answer", async () => {
   const inputs = [];
   const result = await runAiAgentTurn({ message: "How did I do this week?", conversation: [], context: { ...context, hasExistingPlan: false } }, {

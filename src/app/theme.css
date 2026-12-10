@@ -40,6 +40,10 @@ button, .mode-button, .text-button, .voice-toggle { font-family: var(--label-fon
 .workspace { width: min(1600px, calc(100% - 48px)); }
 .camera-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .topbar { background: var(--navy); border-bottom: 4px solid var(--ink); box-shadow: 0 4px 0 var(--teal); }
+.training-nav { gap: 5px; }
+.training-nav a { padding: 9px 10px; border: 3px solid transparent; border-radius: 0; color: var(--cream); font: 700 9px/1.3 var(--label-font, monospace); letter-spacing: .1em; text-transform: uppercase; }
+.training-nav a:hover { color: var(--yellow); background: transparent; }
+.training-nav a[aria-current="page"] { color: var(--ink); background: var(--yellow); border-color: var(--ink); box-shadow: 3px 3px 0 var(--teal); }
 .brand { color: var(--cream); font-family: var(--display-font); font-size: 12px; letter-spacing: -.5px; text-shadow: 3px 3px 0 var(--teal); }
 .brand-light { color: var(--yellow); }
 .brand-mark { border: 3px solid var(--yellow); border-radius: 0; transform: none; box-shadow: 3px 3px 0 var(--teal); }

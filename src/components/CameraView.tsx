@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Navbar } from "@/components/Navbar";
 import { usePoseDetection, type PoseFrameHandler } from "@/hooks/usePoseDetection";
 import { useSquatAnalysis } from "@/hooks/useSquatAnalysis";
 import { usePushUpAnalysis } from "@/hooks/usePushUpAnalysis";
@@ -298,15 +299,7 @@ export function CameraView() {
     <main className="app-shell">
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
-      <header className="topbar">
-        <a className="brand" href="#" aria-label="FormGuard home">
-          <span className="brand-mark" aria-hidden="true"><span /></span>
-          <span>form<span className="brand-light">guard</span></span>
-        </a>
-        <div className="topbar-right">
-          <span className="privacy-note"><span className="privacy-dot" />Processed on your device</span>
-        </div>
-      </header>
+      <Navbar current="/" />
 
       <section className="workspace" aria-labelledby="page-title">
         <div className="intro-row">

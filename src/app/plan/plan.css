@@ -84,6 +84,7 @@
 .plan-title-edit input { width: min(270px, 38vw); padding: 7px 9px; color: var(--plan-ink); background: var(--plan-cream); border: 2px solid var(--plan-ink); box-shadow: 2px 2px 0 var(--plan-teal); font: 600 12px Arial, sans-serif; }
 .plan-day-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
 .plan-small-button { min-height: 29px; padding: 5px 9px; color: var(--plan-ink); background: var(--plan-yellow); border: 2px solid var(--plan-ink); box-shadow: 2px 2px 0 var(--plan-teal); font: 800 8px var(--label-font, monospace); cursor: pointer; }
+.plan-start-guided { display: inline-flex; align-items: center; text-decoration: none; }
 .plan-small-button:hover, .plan-outline-button:hover { background: var(--plan-coral); }
 .plan-rest-copy { color: var(--plan-teal); font-size: 13px; }
 .plan-reschedule { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 11px; margin: 0 0 12px; background: rgba(36,49,168,.07); border-left: 4px solid var(--plan-teal); }
