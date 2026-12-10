@@ -201,6 +201,7 @@ export default function WorkoutPlanPage() {
       <header className="plan-topbar">
         <Link className="plan-brand" href="/"><span className="plan-brand-mark"><i /></span>FORMGUARD<span className="plan-brand-light"> / PLAN</span></Link>
         <nav aria-label="FormGuard sections" className="plan-nav">
+          <Link href="/coach">AI Coach</Link>
           <Link href="/plan" aria-current="page">Workout Plan</Link>
           <Link href="/profile">Profile</Link>
           <Link href="/">Live Training <span aria-hidden="true">↗</span></Link>

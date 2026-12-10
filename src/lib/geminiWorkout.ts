@@ -1,5 +1,5 @@
 import { EXERCISES, type TrackedExerciseId } from "./workoutPlan.ts";
-import { isFitnessProfile, type FitnessProfile } from "./fitnessProfile.ts";
+import { isFitnessProfile, type FitnessGoal, type FitnessProfile } from "./fitnessProfile.ts";
 
 export interface WorkoutRecommendationExercise {
   exerciseId: TrackedExerciseId;
@@ -8,6 +8,9 @@ export interface WorkoutRecommendationExercise {
   durationMinutes: number;
   restSeconds: number;
   rationale: string;
+  instructions: string;
+  cameraOrientation: string;
+  trackingAvailable: true;
 }
 
 export interface WorkoutRecommendationDay {
@@ -19,8 +22,16 @@ export interface WorkoutRecommendationDay {
 export interface WorkoutRecommendation {
   title: string;
   summary: string;
+  fitnessGoal: Exclude<FitnessGoal, "">;
+  planDurationWeeks: number;
   days: WorkoutRecommendationDay[];
 }
+
+export type ModelWorkoutRecommendation = Omit<WorkoutRecommendation, "fitnessGoal" | "planDurationWeeks" | "days"> & {
+  days: Array<Omit<WorkoutRecommendationDay, "exercises"> & {
+    exercises: Array<Omit<WorkoutRecommendationExercise, "instructions" | "cameraOrientation" | "trackingAvailable">>;
+  }>;
+};
 
 export interface WorkoutGenerationRequest {
   profile: FitnessProfile;
@@ -91,7 +102,7 @@ export function isRestrictedExercise(id: TrackedExerciseId, restrictions: string
   });
 }
 
-export function validateWorkoutRecommendation(value: unknown, profile: FitnessProfile): value is WorkoutRecommendation {
+export function validateWorkoutRecommendation(value: unknown, profile: FitnessProfile): value is ModelWorkoutRecommendation {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const plan = value as Partial<WorkoutRecommendation>;
   if (typeof plan.title !== "string" || !plan.title.trim() || plan.title.length > 80 ||
@@ -165,7 +176,21 @@ export function extractInteractionText(value: unknown): string | null {
 export function parseWorkoutRecommendation(text: string, profile: FitnessProfile): WorkoutRecommendation | null {
   try {
     const parsed: unknown = JSON.parse(text);
-    return validateWorkoutRecommendation(parsed, profile) ? parsed : null;
+    if (!validateWorkoutRecommendation(parsed, profile)) return null;
+    return {
+      ...parsed,
+      fitnessGoal: profile.goal || "general_fitness",
+      planDurationWeeks: 4,
+      days: parsed.days.map((day) => ({
+        ...day,
+        exercises: day.exercises.map((exercise) => ({
+          ...exercise,
+          instructions: EXERCISES[exercise.exerciseId].instructions,
+          cameraOrientation: EXERCISES[exercise.exerciseId].orientation,
+          trackingAvailable: true as const,
+        })),
+      })),
+    };
   } catch {
     return null;
   }

@@ -44,7 +44,13 @@ test("recommendation validation accepts supported plans and rejects unsupported,
 test("interaction text extraction parses structured JSON from model output steps", () => {
   const text = JSON.stringify(validPlan);
   assert.equal(extractInteractionText({ steps: [{ type: "model_output", content: [{ type: "text", text }] }] }), text);
-  assert.equal(parseWorkoutRecommendation(text, profile).title, "Steady Start");
+  const parsed = parseWorkoutRecommendation(text, profile);
+  assert.equal(parsed.title, "Steady Start");
+  assert.equal(parsed.fitnessGoal, "consistency");
+  assert.equal(parsed.planDurationWeeks, 4);
+  assert.equal(parsed.days[0].exercises[0].instructions, "Keep your head, shoulders, hips, and feet in frame. Lower with control and press back up.");
+  assert.equal(parsed.days[0].exercises[0].cameraOrientation, "Side view");
+  assert.equal(parsed.days[0].exercises[0].trackingAvailable, true);
   assert.equal(parseWorkoutRecommendation("not json", profile), null);
 });
 
