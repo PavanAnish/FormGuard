@@ -6,6 +6,8 @@ import { useSquatAnalysis } from "@/hooks/useSquatAnalysis";
 import { useHandRaiseAnalysis } from "@/hooks/useHandRaiseAnalysis";
 import { useCoachingEngine } from "@/hooks/useCoachingEngine";
 import { useVoiceFeedback } from "@/hooks/useVoiceFeedback";
+import { useWorkoutSession } from "@/hooks/useWorkoutSession";
+import type { CompletedWorkoutSession } from "@/lib/workoutSessions";
 
 type CameraState = "idle" | "loading" | "active" | "error";
 type ExerciseMode = "squat" | "handraise";
@@ -36,19 +38,23 @@ export function CameraView() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [exerciseMode, setExerciseMode] = useState<ExerciseMode>("squat");
   const [voiceFeedbackEnabled, setVoiceFeedbackEnabled] = useState(false);
-  const squat = useSquatAnalysis(cameraState === "active" && exerciseMode === "squat");
-  const handRaise = useHandRaiseAnalysis(cameraState === "active" && exerciseMode === "handraise");
+  const [endedSession, setEndedSession] = useState<CompletedWorkoutSession | null | undefined>(undefined);
+  const session = useWorkoutSession();
+  const squat = useSquatAnalysis();
+  const handRaise = useHandRaiseAnalysis();
   const coaching = useCoachingEngine(exerciseMode, cameraState === "active");
   useVoiceFeedback(voiceFeedbackEnabled, coaching.snapshot.feedback);
   const onPoseFrame = useCallback<PoseFrameHandler>((landmarks, timestampMs, videoWidth, videoHeight) => {
+    if (session.workout.status !== "running") return;
     if (exerciseMode === "handraise") {
       const analysis = handRaise.onPoseFrame(landmarks);
       coaching.onHandRaiseAnalysis(analysis);
     } else {
       const analysis = squat.onPoseFrame(landmarks, timestampMs, videoWidth, videoHeight);
-      coaching.onSquatAnalysis(analysis);
+      const coached = coaching.onSquatAnalysis(analysis);
+      session.observeSquat(analysis, coached.feedback);
     }
-  }, [exerciseMode, handRaise.onPoseFrame, squat.onPoseFrame, coaching.onHandRaiseAnalysis, coaching.onSquatAnalysis]);
+  }, [exerciseMode, session.workout.status, session.observeSquat, handRaise.onPoseFrame, squat.onPoseFrame, coaching.onHandRaiseAnalysis, coaching.onSquatAnalysis]);
   const pose = usePoseDetection(videoRef, cameraState === "active", canvasRef, onPoseFrame);
 
   const stopCamera = useCallback(() => {
@@ -59,12 +65,12 @@ export function CameraView() {
     setCameraError(null);
   }, []);
 
-  const startCamera = useCallback(async () => {
+  const startCamera = useCallback(async (): Promise<boolean> => {
     setCameraError(null);
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError(cameraErrorMessage(null));
       setCameraState("error");
-      return;
+      return false;
     }
 
     setCameraState("loading");
@@ -84,16 +90,18 @@ export function CameraView() {
         stream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         setCameraState("idle");
-        return;
+        return false;
       }
       video.srcObject = stream;
       await video.play();
       setCameraState("active");
+      return true;
     } catch (error) {
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       setCameraError(cameraErrorMessage(error));
       setCameraState("error");
+      return false;
     }
   }, []);
 
@@ -103,6 +111,47 @@ export function CameraView() {
   }, []);
 
   const isCameraActive = cameraState === "active";
+  const workoutStatus = session.workout.status;
+  const isWorkoutActive = workoutStatus === "running" || workoutStatus === "paused";
+  const displayRepetitions = isWorkoutActive && exerciseMode === "squat" ? session.workout.repetitions : squat.analysis.reps;
+  const displayMode = exerciseMode === "squat" ? "Squat" : "HandRaise test";
+  const formattedTime = `${String(Math.floor(session.workout.elapsedSeconds / 60)).padStart(2, "0")}:${String(session.workout.elapsedSeconds % 60).padStart(2, "0")}`;
+
+  const startWorkout = useCallback(async () => {
+    const cameraReady = isCameraActive || await startCamera();
+    if (!cameraReady) return;
+    squat.reset();
+    handRaise.reset();
+    coaching.reset();
+    session.start(exerciseMode);
+  }, [isCameraActive, startCamera, squat.reset, handRaise.reset, coaching.reset, session.start, exerciseMode]);
+
+  const pauseWorkout = useCallback(() => {
+    session.pause();
+    if (exerciseMode === "squat") squat.suspend();
+  }, [session.pause, exerciseMode, squat.suspend]);
+
+  const resumeWorkout = useCallback(async () => {
+    const cameraReady = isCameraActive || await startCamera();
+    if (!cameraReady) return;
+    if (exerciseMode === "squat") squat.suspend();
+    session.resume();
+  }, [isCameraActive, startCamera, exerciseMode, squat.suspend, session.resume]);
+
+  const endWorkout = useCallback(() => {
+    setEndedSession(session.end());
+    stopCamera();
+  }, [session.end, stopCamera]);
+
+  const resetWorkout = useCallback(() => {
+    squat.reset();
+    handRaise.reset();
+    coaching.reset();
+    session.reset(exerciseMode);
+    if (!isCameraActive) session.pause();
+    setEndedSession(undefined);
+  }, [squat.reset, handRaise.reset, coaching.reset, session.reset, session.pause, exerciseMode, isCameraActive]);
+
   const visionMessage = pose.status === "initializing"
     ? "Initializing AI vision..."
     : pose.status === "detected"
@@ -138,8 +187,9 @@ export function CameraView() {
 
         <div className="exercise-selector" role="group" aria-label="Exercise testing mode">
           <span className="exercise-selector-label">ANALYSIS MODE</span>
-          <button type="button" className={`mode-button ${exerciseMode === "squat" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "squat"} onClick={() => setExerciseMode("squat")}>Squat Mode</button>
-          <button type="button" className={`mode-button ${exerciseMode === "handraise" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "handraise"} onClick={() => setExerciseMode("handraise")}>HandRaise Test Mode <span className="temporary-tag">TEMP</span></button>
+          <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "squat" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "squat"} onClick={() => setExerciseMode("squat")}>Squat Mode</button>
+          <button type="button" disabled={isWorkoutActive} className={`mode-button ${exerciseMode === "handraise" ? "mode-button-active" : ""}`} aria-pressed={exerciseMode === "handraise"} onClick={() => setExerciseMode("handraise")}>HandRaise Test Mode <span className="temporary-tag">TEMP</span></button>
+          <span className="selected-mode">SELECTED · {displayMode.toUpperCase()}</span>
         </div>
 
         <div className="training-layout">
@@ -174,10 +224,11 @@ export function CameraView() {
             {cameraError && <p className="error-message" role="alert">{cameraError}</p>}
             {pose.status === "error" && isCameraActive && <p className="error-message" role="alert">{pose.message}</p>}
 
-            <div className="camera-controls">
+              <div className="camera-controls">
               <div className="camera-hint"><span className="hint-icon">⌖</span><span>Frame your full body for the best experience.</span></div>
+              <div className="camera-action-group">
               {isCameraActive ? (
-                <button className="button button-stop" onClick={stopCamera}><span className="stop-square" />Stop camera</button>
+                <button className="button button-stop" onClick={() => { if (workoutStatus === "running") pauseWorkout(); stopCamera(); }}><span className="stop-square" />Stop camera</button>
               ) : (
                 <button className="button button-start" onClick={startCamera} disabled={cameraState === "loading"}>
                   {cameraState === "loading" ? <span className="spinner" /> : <span className="button-camera-icon">◉</span>}
@@ -185,15 +236,29 @@ export function CameraView() {
                   {cameraState !== "loading" && <span className="button-arrow">↗</span>}
                 </button>
               )}
+              </div>
             </div>
           </section>
 
           <aside className="side-column">
+            <section className="side-card workout-card" aria-label="Workout session controls">
+              <div className="side-card-heading"><span className="card-index">01</span><span>WORKOUT SESSION</span><span className="heading-rule" /></div>
+              <div className="workout-readout"><div><span>SESSION TIME</span><strong>{formattedTime}</strong></div><div><span>MODE</span><strong>{displayMode}</strong></div></div>
+              <div className="workout-status-line"><span className={`tracking-indicator ${workoutStatus === "running" ? "tracking-tracked" : ""}`} />{workoutStatus === "running" ? "Workout in progress" : workoutStatus === "paused" ? "Workout paused" : workoutStatus === "ended" ? "Session complete" : "Ready to begin"}</div>
+              <div className="workout-controls">
+                {workoutStatus === "idle" || workoutStatus === "ended" ? <button className="button button-start" onClick={startWorkout} disabled={cameraState === "loading"}><span className="button-camera-icon">▶</span>Start workout</button> : null}
+                {workoutStatus === "running" ? <button className="button button-secondary" onClick={pauseWorkout}>Ⅱ Pause</button> : null}
+                {workoutStatus === "paused" ? <button className="button button-start" onClick={resumeWorkout}>▶ Resume</button> : null}
+                {isWorkoutActive && <button className="button button-secondary" onClick={endWorkout}>End workout</button>}
+                {isWorkoutActive && <button className="text-button" onClick={resetWorkout}>Reset session</button>}
+              </div>
+            </section>
+
             {exerciseMode === "squat" ? (
               <section className="side-card metrics-card" aria-label="Live squat analysis">
                 <div className="side-card-heading"><span className="card-index">01</span><span>LIVE SQUAT ANALYSIS</span><span className="heading-rule" /></div>
                 <div className="metrics-count-row">
-                  <div className="rep-count"><strong>{squat.analysis.reps}</strong><span>REPS</span></div>
+                  <div className="rep-count"><strong>{displayRepetitions}</strong><span>REPS</span></div>
                   <div className={`squat-state state-${stateLabel}`}><span className="state-dot" />{squat.analysis.state}</div>
                 </div>
                 <div className="metrics-data-row">
@@ -205,7 +270,7 @@ export function CameraView() {
                   <span>{squat.analysis.feedback}</span>
                   {squat.analysis.side && <span className="tracked-side">{squat.analysis.side} side</span>}
                 </div>
-                <div className="metrics-footer"><span>ENGINEERING THRESHOLDS · NOT FORM GRADING</span><button type="button" onClick={squat.reset}>Reset</button></div>
+                <div className="metrics-footer"><span>ENGINEERING THRESHOLDS · NOT FORM GRADING</span>{!isWorkoutActive && <button type="button" onClick={squat.reset}>Reset</button>}</div>
               </section>
             ) : (
               <section className="side-card metrics-card handraise-card" aria-label="Live hand raise analysis">
@@ -250,7 +315,7 @@ export function CameraView() {
             </section>
 
             <section className="side-card guide-card">
-              <div className="side-card-heading"><span className="card-index">03</span><span>QUICK SETUP</span><span className="heading-rule" /></div>
+              <div className="side-card-heading"><span className="card-index">04</span><span>QUICK SETUP</span><span className="heading-rule" /></div>
               <ol className="setup-list">
                 <li><span className="setup-number">1</span><span>Place your device at hip height</span></li>
                 <li><span className="setup-number">2</span><span>Step back until your full body is in frame</span></li>
@@ -262,8 +327,65 @@ export function CameraView() {
           </aside>
         </div>
 
+        {workoutStatus === "ended" && session.workout.mode === exerciseMode && (
+          <section className="analytics-section summary-section" aria-label="Workout session summary">
+            <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />SESSION COMPLETE</p><h2>Good work. <span>Here’s your session.</span></h2></div><button className="text-button" onClick={() => setEndedSession(undefined)}>Dismiss</button></div>
+            {session.workout.mode === "handraise" ? (
+              <p className="insufficient-note">HandRaise test mode is for movement testing; it is excluded from squat analytics and saved squat history.</p>
+            ) : (
+              <>
+                <div className="summary-stats">
+                  <div><span>COMPLETED REPS</span><strong>{session.workout.repetitions}</strong></div>
+                  <div><span>SESSION DURATION</span><strong>{formattedTime}</strong></div>
+                  <div><span>AVG. BOTTOM ANGLE · MEASURED</span><strong>{endedSession?.averageBottomAngle == null ? "Insufficient measurements" : `${endedSession.averageBottomAngle.toFixed(1)}°`}</strong></div>
+                  <div><span>TRACKING INTERRUPTIONS</span><strong>{session.workout.trackingInterruptions}</strong></div>
+                </div>
+                <AngleChart angles={endedSession?.bottomAngles ?? session.workout.bottomAngles} />
+                <div className="summary-coaching"><span>COACHING FEEDBACK SUMMARY</span><p>{session.workout.coachingFeedback.length ? [...new Set(session.workout.coachingFeedback)].join(" · ") : "No coaching events were recorded during this session."}</p></div>
+                <p className="insufficient-note">{endedSession?.bottomAngles.length ? `Measured depth differences: ${endedSession.depthDifferences.length ? endedSession.depthDifferences.map((difference) => `${difference.toFixed(1)}°`).join(", ") : "one valid bottom measurement; another completed squat is needed for comparison."}` : "No completed squat bottom angles were measured in this session. Start the camera and complete a squat to create depth analytics."}</p>
+              </>
+            )}
+          </section>
+        )}
+
+        <div className="analytics-layout">
+          <section className="analytics-section" aria-label="Workout analytics">
+            <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />MEASURED WORKOUT DATA</p><h2>Session <span>analytics.</span></h2></div><span className="analytics-caption">LOCAL TO THIS DEVICE</span></div>
+            {exerciseMode === "squat" && (isWorkoutActive || workoutStatus === "ended") ? <AngleChart angles={session.workout.bottomAngles} /> : <p className="insufficient-note">Complete a squat workout to chart measured bottom knee angles.</p>}
+            <p className="analytics-footnote">Charts use bottom knee angles recorded by the squat analyzer for completed repetitions. No estimates are added.</p>
+          </section>
+          <section className="analytics-section history-section" aria-label="Previous squat sessions">
+            <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />ON THIS DEVICE</p><h2>Previous <span>sessions.</span></h2></div><span className="history-count">{session.history.length} SAVED</span></div>
+            {session.history.length ? <ul className="history-list">{session.history.map((item) => <li key={item.id}>
+              <div className="history-date"><strong>{new Date(item.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</strong><span>{new Date(item.date).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</span></div>
+              <div className="history-numbers"><strong>{item.repetitions} <small>REPS</small></strong><strong>{Math.floor(item.durationSeconds / 60)}:{String(item.durationSeconds % 60).padStart(2, "0")} <small>TIME</small></strong><strong>{item.averageBottomAngle === null ? "—" : `${item.averageBottomAngle.toFixed(1)}°`} <small>AVG. ANGLE</small></strong></div>
+              <button className="text-button" aria-label={`Delete session from ${new Date(item.date).toLocaleDateString()}`} onClick={() => session.deleteHistory(item.id)}>Delete</button>
+            </li>)}</ul> : <p className="insufficient-note">Completed squat sessions saved on this device will appear here.</p>}
+          </section>
+        </div>
+
+        <section className="analytics-section demo-section" aria-label="How FormGuard works">
+          <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />GUIDED DEMO</p><h2>How FormGuard <span>reads movement.</span></h2></div><span className="analytics-caption">NO SIMULATED LIVE RESULTS</span></div>
+          <div className="demo-steps"><article><span>01</span><h3>Camera pose detection</h3><p>MediaPipe runs in the browser on the live camera frames and returns visible body landmarks. Video remains on this device.</p></article><article><span>02</span><h3>Movement analysis</h3><p>The squat analyzer calculates a knee angle from the most visible hip, knee and ankle points, then follows the movement phase.</p></article><article><span>03</span><h3>Repetition counting</h3><p>A rep is counted only after the analyzer sees a complete standing, descent, bottom, ascent and standing sequence.</p></article><article><span>04</span><h3>Rule-based coaching</h3><p>Coaching uses measured depth, tracking confidence and movement phase. Unavailable measurements are left blank.</p></article></div>
+        </section>
+
         <footer className="page-footer"><span>FORMGUARD <span className="footer-separator">/</span> MOVE WELL, FEEL GOOD.</span><span>BUILT FOR YOUR EVERYDAY BEST <span className="footer-heart">♥</span></span></footer>
       </section>
     </main>
   );
+}
+
+function AngleChart({ angles }: { angles: readonly number[] }) {
+  const width = 640;
+  const height = 170;
+  const pad = { left: 38, right: 14, top: 14, bottom: 30 };
+  if (!angles.length) return <div className="chart-empty"><span>—</span><p>No completed squat measurements yet.</p></div>;
+  const x = (index: number) => angles.length === 1 ? width / 2 : pad.left + index * (width - pad.left - pad.right) / (angles.length - 1);
+  const y = (angle: number) => pad.top + (180 - angle) / 180 * (height - pad.top - pad.bottom);
+  const points = angles.map((angle, index) => `${x(index)},${y(angle)}`).join(" ");
+  return <div className="angle-chart-wrap"><svg className="angle-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Measured bottom knee angle chart with ${angles.length} completed repetitions`}>
+    {[0, 1, 2, 3].map((step) => { const angle = 180 - step * 60; const yy = y(angle); return <g key={step}><line x1={pad.left} x2={width - pad.right} y1={yy} y2={yy} className="chart-grid"/><text x={pad.left - 8} y={yy + 4} textAnchor="end" className="chart-label">{angle}°</text></g>; })}
+    {angles.length > 1 && <polyline points={points} className="chart-line"/>}
+    {angles.map((angle, index) => <g key={`${index}-${angle}`}><circle cx={x(index)} cy={y(angle)} r="4.5" className="chart-point"/><text x={x(index)} y={height - 8} textAnchor="middle" className="chart-label">{index + 1}</text></g>)}
+  </svg><div className="chart-axis-caption"><span>ANGLE · DEGREES</span><span>COMPLETED REPETITION</span></div></div>;
 }

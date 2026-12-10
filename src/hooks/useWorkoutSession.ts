@@ -1,0 +1,152 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CoachingFeedback } from "@/lib/coachingEngine";
+import type { SquatAnalysis } from "@/lib/squatAnalyzer";
+import {
+  parseCompletedWorkoutSessions,
+  SquatSessionAccumulator,
+  summarizeAngles,
+  WORKOUT_SESSIONS_KEY,
+  type CompletedWorkoutSession,
+} from "@/lib/workoutSessions";
+
+export type WorkoutStatus = "idle" | "running" | "paused" | "ended";
+export type WorkoutMode = "squat" | "handraise";
+
+interface ActiveWorkout {
+  status: WorkoutStatus;
+  mode: WorkoutMode;
+  startedAt: number | null;
+  accumulatedMs: number;
+  elapsedSeconds: number;
+  repetitions: number;
+  bottomAngles: number[];
+  trackingInterruptions: number;
+  coachingFeedback: string[];
+}
+
+const INITIAL_WORKOUT: ActiveWorkout = {
+  status: "idle", mode: "squat", startedAt: null, accumulatedMs: 0, elapsedSeconds: 0,
+  repetitions: 0, bottomAngles: [], trackingInterruptions: 0, coachingFeedback: [],
+};
+
+function elapsedMs(workout: ActiveWorkout, now: number): number {
+  return workout.accumulatedMs + (workout.status === "running" && workout.startedAt !== null ? now - workout.startedAt : 0);
+}
+
+function sessionId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function useWorkoutSession() {
+  const [workout, setWorkout] = useState<ActiveWorkout>(INITIAL_WORKOUT);
+  const [history, setHistory] = useState<CompletedWorkoutSession[]>([]);
+  const workoutRef = useRef(workout);
+  workoutRef.current = workout;
+  const accumulatorRef = useRef<SquatSessionAccumulator | null>(null);
+  if (!accumulatorRef.current) accumulatorRef.current = new SquatSessionAccumulator();
+  const lastFeedbackRef = useRef("");
+
+  useEffect(() => {
+    try {
+      setHistory(parseCompletedWorkoutSessions(window.localStorage.getItem(WORKOUT_SESSIONS_KEY)));
+    } catch {
+      setHistory([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (workout.status !== "running") return;
+    const timer = window.setInterval(() => {
+      const current = workoutRef.current;
+      if (current.status !== "running") return;
+      setWorkout({ ...current, elapsedSeconds: Math.floor(elapsedMs(current, performance.now()) / 1000) });
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [workout.status]);
+
+  const start = useCallback((mode: WorkoutMode) => {
+    const now = performance.now();
+    const next: ActiveWorkout = { ...INITIAL_WORKOUT, status: "running", mode, startedAt: now };
+    workoutRef.current = next;
+    accumulatorRef.current!.reset();
+    lastFeedbackRef.current = "";
+    setWorkout(next);
+  }, []);
+
+  const pause = useCallback(() => {
+    const current = workoutRef.current;
+    if (current.status !== "running") return;
+    const accumulatedMs = elapsedMs(current, performance.now());
+    const next = { ...current, status: "paused" as const, startedAt: null, accumulatedMs, elapsedSeconds: Math.floor(accumulatedMs / 1000) };
+    workoutRef.current = next;
+    setWorkout(next);
+  }, []);
+
+  const resume = useCallback(() => {
+    const current = workoutRef.current;
+    if (current.status !== "paused") return;
+    const next = { ...current, status: "running" as const, startedAt: performance.now() };
+    workoutRef.current = next;
+    setWorkout(next);
+  }, []);
+
+  const reset = useCallback((mode: WorkoutMode) => {
+    const next: ActiveWorkout = { ...INITIAL_WORKOUT, mode, status: "running", startedAt: performance.now() };
+    workoutRef.current = next;
+    accumulatorRef.current!.reset();
+    lastFeedbackRef.current = "";
+    setWorkout(next);
+  }, []);
+
+  const observeSquat = useCallback((analysis: SquatAnalysis, feedback?: CoachingFeedback) => {
+    const current = workoutRef.current;
+    if (current.status !== "running" || current.mode !== "squat") return;
+    let next = current;
+    const metrics = accumulatorRef.current!.consume(analysis);
+    if (metrics.changed) next = { ...next, repetitions: metrics.repetitions, bottomAngles: metrics.bottomAngles, trackingInterruptions: metrics.trackingInterruptions };
+    if (feedback && feedback.eventId > 0 && feedback.message !== lastFeedbackRef.current) {
+      lastFeedbackRef.current = feedback.message;
+      next = { ...next, coachingFeedback: [...next.coachingFeedback, feedback.message].slice(-20) };
+    }
+    if (next !== current) {
+      workoutRef.current = next;
+      setWorkout(next);
+    }
+  }, []);
+
+  const end = useCallback(() => {
+    const current = workoutRef.current;
+    if (current.status !== "running" && current.status !== "paused") return null;
+    const totalMs = elapsedMs(current, performance.now());
+    const summary = summarizeAngles(current.bottomAngles);
+    const record: CompletedWorkoutSession | null = current.mode === "squat" ? {
+      id: sessionId(), date: new Date().toISOString(), durationSeconds: Math.floor(totalMs / 1000),
+      repetitions: current.repetitions, bottomAngles: [...current.bottomAngles], averageBottomAngle: summary.average,
+      depthDifferences: summary.differences, trackingInterruptions: current.trackingInterruptions,
+      coachingFeedback: [...current.coachingFeedback],
+    } : null;
+    if (record) {
+      setHistory((existing) => {
+        const next = [record, ...existing].slice(0, 50);
+        try { window.localStorage.setItem(WORKOUT_SESSIONS_KEY, JSON.stringify(next)); } catch { /* Storage can be disabled or full. */ }
+        return next;
+      });
+    }
+    const next = { ...current, status: "ended" as const, startedAt: null, accumulatedMs: totalMs, elapsedSeconds: Math.floor(totalMs / 1000) };
+    workoutRef.current = next;
+    setWorkout(next);
+    return record;
+  }, []);
+
+  const deleteHistory = useCallback((id: string) => {
+    setHistory((existing) => {
+      const next = existing.filter((session) => session.id !== id);
+      try { window.localStorage.setItem(WORKOUT_SESSIONS_KEY, JSON.stringify(next)); } catch { /* Storage can be disabled. */ }
+      return next;
+    });
+  }, []);
+
+  return { workout, history, start, pause, resume, reset, end, observeSquat, deleteHistory };
+}

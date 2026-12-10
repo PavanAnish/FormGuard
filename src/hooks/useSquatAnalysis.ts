@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { SquatAnalyzer, type SquatAnalysis } from "@/lib/squatAnalyzer";
 
@@ -23,7 +23,7 @@ function materiallyChanged(previous: SquatAnalysis, next: SquatAnalysis): boolea
     previous.feedback !== next.feedback || previous.side !== next.side;
 }
 
-export function useSquatAnalysis(enabled: boolean) {
+export function useSquatAnalysis() {
   const analyzerRef = useRef<SquatAnalyzer | null>(null);
   if (!analyzerRef.current) analyzerRef.current = new SquatAnalyzer();
   const [analysis, setAnalysis] = useState<SquatAnalysis>(INITIAL_ANALYSIS);
@@ -61,10 +61,12 @@ export function useSquatAnalysis(enabled: boolean) {
     setAnalysis(next);
   }, []);
 
-  useEffect(() => {
-    if (enabled) return;
-    reset();
-  }, [enabled, reset]);
+  const suspend = useCallback(() => {
+    const next = analyzerRef.current!.resetTracking();
+    analysisRef.current = next;
+    lastUiUpdateRef.current = performance.now();
+    setAnalysis(next);
+  }, []);
 
-  return { analysis, onPoseFrame, reset };
+  return { analysis, onPoseFrame, reset, suspend };
 }

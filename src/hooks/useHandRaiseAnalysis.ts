@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { HandRaiseAnalyzer, type HandRaiseAnalysis } from "@/lib/handRaiseAnalyzer";
 
@@ -17,7 +17,7 @@ const INITIAL_ANALYSIS: HandRaiseAnalysis = {
 const UI_UPDATE_INTERVAL_MS = 120;
 const CONFIDENCE_UPDATE_DELTA = 0.04;
 
-export function useHandRaiseAnalysis(enabled: boolean) {
+export function useHandRaiseAnalysis() {
   const analyzerRef = useRef<HandRaiseAnalyzer | null>(null);
   if (!analyzerRef.current) analyzerRef.current = new HandRaiseAnalyzer();
   const [analysis, setAnalysis] = useState<HandRaiseAnalysis>(INITIAL_ANALYSIS);
@@ -48,11 +48,6 @@ export function useHandRaiseAnalysis(enabled: boolean) {
     lastUiUpdateRef.current = performance.now();
     setAnalysis(next);
   }, []);
-
-  useEffect(() => {
-    if (enabled) return;
-    reset();
-  }, [enabled, reset]);
 
   return { analysis, onPoseFrame, reset };
 }
