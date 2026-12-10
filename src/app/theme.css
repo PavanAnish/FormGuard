@@ -201,7 +201,23 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visib
 .voice-toggle-knob { width: 8px; height: 8px; background: var(--coral); border-radius: 0; }
 
 .analytics-layout { margin-top: 19px; }
-.analytics-section { background: var(--cream); }
+.analytics-section { background: var(--cream); border-left: 8px solid var(--coral); box-shadow: 5px 5px 0 var(--yellow); }
+.history-section { color: var(--cream); background: var(--navy); border-left: 4px solid var(--ink); box-shadow: 5px 5px 0 var(--yellow); }
+.history-section .analytics-heading { border-bottom-color: rgba(var(--cream-rgb), .35); }
+.history-section .analytics-heading .eyebrow { color: var(--yellow); }
+.history-section .analytics-heading h2 { color: var(--cream); }
+.history-section .analytics-heading h2 span { color: var(--yellow); text-shadow: 2px 2px 0 var(--coral); }
+.history-section .history-count { color: var(--ink); background: var(--yellow); padding: 4px 7px; border: 2px solid var(--ink); }
+.history-section .history-list li { border-bottom-color: rgba(var(--cream-rgb), .25); }
+.history-section .history-date strong, .history-section .history-numbers strong, .history-section .insufficient-note { color: var(--cream); }
+.history-section .history-date span, .history-section .history-numbers small, .history-section .text-button { color: var(--yellow); }
+.demo-section { color: var(--cream); background: var(--teal); border-left: 4px solid var(--ink); box-shadow: 5px 5px 0 var(--coral); }
+.demo-section .analytics-heading { border-bottom-color: rgba(var(--cream-rgb), .35); }
+.demo-section .analytics-heading .eyebrow, .demo-section .analytics-caption { color: var(--yellow); }
+.demo-section .analytics-heading h2 { color: var(--cream); }
+.demo-section .analytics-heading h2 span { color: var(--yellow); text-shadow: 2px 2px 0 var(--ink); }
+.demo-section .demo-steps article { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-left: 6px solid var(--coral); box-shadow: 4px 4px 0 var(--ink); padding: 14px; }
+.demo-section .demo-steps h3 { color: var(--ink); text-shadow: none; }
 .analytics-heading { border-bottom: 4px dotted var(--navy); }
 .analytics-heading h2 { color: var(--ink); font-size: 14px; line-height: 1.8; }
 .analytics-heading h2 span { color: var(--coral); text-shadow: 2px 2px 0 var(--teal); }
