@@ -38,6 +38,7 @@ test("partial elbow bend that returns to top does not count", () => {
   analyzer.processFrame(pose(130), 200);
   const returned = analyzer.processFrame(pose(175), 1000);
   assert.equal(returned.reps, 0);
+  assert.equal(returned.feedback, "Incomplete elbow movement");
 });
 
 test("held positions do not count without completing the cycle", () => {
@@ -72,4 +73,8 @@ test("unavailable landmarks and visible body-line deviation are explicit", () =>
   const analyzer = new PushUpAnalyzer();
   assert.equal(analyzer.processFrame(pose(175, 0.2), 0).tracking, "out_of_view");
   assert.equal(analyzer.processFrame(pose(175, 0.95, true), 100).feedback, "Keep a straighter body line");
+  const frontView = pose(175);
+  frontView[12] = point(0.78, 0.35, 0.95);
+  frontView[28] = point(0.62, 0.58, 0.95);
+  assert.equal(analyzer.processFrame(frontView, 200).feedback, "Side view unavailable");
 });

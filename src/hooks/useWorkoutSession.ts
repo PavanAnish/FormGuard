@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoachingFeedback } from "@/lib/coachingEngine";
 import type { SquatAnalysis } from "@/lib/squatAnalyzer";
 import type { PushUpAnalysis } from "@/lib/pushUpAnalyzer";
+import type { BicepCurlAnalysis } from "@/lib/bicepCurlAnalyzer";
 import {
   parseCompletedWorkoutSessions,
   SquatSessionAccumulator,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/workoutSessions";
 
 export type WorkoutStatus = "idle" | "running" | "paused" | "ended";
-export type WorkoutMode = "squat" | "pushup" | "handraise";
+export type WorkoutMode = "squat" | "pushup" | "curl" | "handraise";
 
 interface ActiveWorkout {
   status: WorkoutStatus;
@@ -51,6 +52,7 @@ export function useWorkoutSession() {
   const lastFeedbackRef = useRef("");
   const lastTrackingRef = useRef<string | null>(null);
   const pushUpAngleRef = useRef<number | null>(null);
+  const curlAngleRef = useRef<number | null>(null);
 
   useEffect(() => {
     try {
@@ -78,7 +80,7 @@ export function useWorkoutSession() {
     workoutRef.current = next;
     accumulatorRef.current!.reset();
     lastFeedbackRef.current = "";
-    lastTrackingRef.current = null; pushUpAngleRef.current = null;
+    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null;
     setWorkout(next);
   }, []);
 
@@ -104,8 +106,27 @@ export function useWorkoutSession() {
     workoutRef.current = next;
     accumulatorRef.current!.reset();
     lastFeedbackRef.current = "";
-    lastTrackingRef.current = null; pushUpAngleRef.current = null;
+    lastTrackingRef.current = null; pushUpAngleRef.current = null; curlAngleRef.current = null;
     setWorkout(next);
+  }, []);
+
+  const observeCurl = useCallback((analysis: BicepCurlAnalysis) => {
+    const current = workoutRef.current;
+    if (current.status !== "running" || current.mode !== "curl") return;
+    let next = current;
+    if (lastTrackingRef.current === "tracked" && analysis.tracking !== "tracked") next = { ...next, trackingInterruptions: next.trackingInterruptions + 1 };
+    lastTrackingRef.current = analysis.tracking;
+    if (analysis.state === "FLEXED" && analysis.tracking === "tracked" && analysis.elbowAngle !== null) curlAngleRef.current = curlAngleRef.current === null ? analysis.elbowAngle : Math.min(curlAngleRef.current, analysis.elbowAngle);
+    if (analysis.tracking !== "tracked") curlAngleRef.current = null;
+    if (analysis.reps > current.repetitions) {
+      next = { ...next, repetitions: analysis.reps, jointAngles: curlAngleRef.current === null ? next.jointAngles : [...next.jointAngles, curlAngleRef.current] };
+      curlAngleRef.current = null;
+    }
+    if (analysis.feedback !== "Ready with arm extended" && analysis.feedback !== lastFeedbackRef.current) {
+      lastFeedbackRef.current = analysis.feedback;
+      next = { ...next, coachingFeedback: [...next.coachingFeedback, analysis.feedback].slice(-20) };
+    }
+    if (next !== current) { workoutRef.current = next; setWorkout(next); }
   }, []);
 
   const observePushUp = useCallback((analysis: PushUpAnalysis) => {
@@ -153,7 +174,7 @@ export function useWorkoutSession() {
       repetitions: current.repetitions, bottomAngles: current.mode === "squat" ? [...current.bottomAngles] : [], averageBottomAngle: current.mode === "squat" ? summary.average : null,
       depthDifferences: current.mode === "squat" ? summary.differences : [], trackingInterruptions: current.trackingInterruptions,
       coachingFeedback: [...current.coachingFeedback], exercise: current.mode,
-      ...(current.mode === "pushup" ? { jointAngles: [...current.jointAngles] } : {}),
+      ...((current.mode === "pushup" || current.mode === "curl") ? { jointAngles: [...current.jointAngles] } : {}),
     } : null;
     if (record) {
       setHistory((existing) => {
@@ -176,5 +197,5 @@ export function useWorkoutSession() {
     });
   }, []);
 
-  return { workout, history, start, pause, resume, reset, end, observeSquat, observePushUp, deleteHistory };
+  return { workout, history, start, pause, resume, reset, end, observeSquat, observePushUp, observeCurl, deleteHistory };
 }

@@ -8,7 +8,7 @@ export interface CompletedWorkoutSession {
   depthDifferences: number[];
   trackingInterruptions: number;
   coachingFeedback: string[];
-  exercise?: "squat" | "pushup";
+  exercise?: "squat" | "pushup" | "curl";
   jointAngles?: number[];
 }
 
@@ -79,7 +79,9 @@ export function isCompletedWorkoutSession(value: unknown): value is CompletedWor
     (session.averageBottomAngle === null || validAngle(session.averageBottomAngle)) &&
     Array.isArray(session.depthDifferences) && session.depthDifferences.every((angle) => validAngle(angle) && angle <= 180) &&
     Number.isInteger(session.trackingInterruptions) && (session.trackingInterruptions ?? -1) >= 0 &&
-    Array.isArray(session.coachingFeedback) && session.coachingFeedback.every((message) => typeof message === "string");
+    Array.isArray(session.coachingFeedback) && session.coachingFeedback.every((message) => typeof message === "string") &&
+    (session.exercise === undefined || session.exercise === "squat" || session.exercise === "pushup" || session.exercise === "curl") &&
+    (session.jointAngles === undefined || Array.isArray(session.jointAngles) && session.jointAngles.every(validAngle));
 }
 
 export function parseCompletedWorkoutSessions(raw: string | null): CompletedWorkoutSession[] {
