@@ -41,6 +41,7 @@ export function CameraView() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [exerciseMode, setExerciseMode] = useState<ExerciseMode>("squat");
   const [voiceFeedbackEnabled, setVoiceFeedbackEnabled] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(true);
   const [endedSession, setEndedSession] = useState<CompletedWorkoutSession | null | undefined>(undefined);
   const session = useWorkoutSession();
   const squat = useSquatAnalysis();
@@ -200,6 +201,14 @@ export function CameraView() {
       : pose.status === "error"
         ? pose.message ?? "AI vision couldn’t start"
         : "Move into camera view";
+  const sessionStatusMessage = workoutStatus === "running"
+    ? pose.status === "initializing" ? "Workout running · initializing AI vision"
+      : pose.status === "detected" ? "Workout running · person detected"
+        : pose.status === "error" ? "Workout running · vision unavailable"
+          : "Workout running · move into camera view"
+    : workoutStatus === "paused" ? "Workout paused · tracking stopped"
+      : workoutStatus === "ended" ? "Session complete"
+        : "Ready · start the camera, then begin your workout";
   const stateLabel = squat.analysis.state.toLowerCase();
 
   return (
@@ -225,6 +234,22 @@ export function CameraView() {
           </div>
           <div className="session-chip"><span className="session-chip-icon">✳</span> FREE TRAINING SESSION</div>
         </div>
+
+        {showWelcome && (
+          <section className="welcome-panel" aria-labelledby="welcome-title">
+            <div className="welcome-copy">
+              <p className="eyebrow"><span className="eyebrow-line" />YOUR FIRST SESSION</p>
+              <h2 id="welcome-title">Welcome to FormGuard.</h2>
+              <p>Get real-time movement feedback from your laptop camera. Pose estimation runs in your browser; video is not recorded or uploaded.</p>
+            </div>
+            <ol className="welcome-steps">
+              <li><strong>1</strong><span><b>Set your frame</b>Place the camera around hip height and step back until your full body is visible.</span></li>
+              <li><strong>2</strong><span><b>Allow camera access</b>Your browser may ask after you select Start camera or Start workout.</span></li>
+              <li><strong>3</strong><span><b>Choose a mode</b>Select Squat or the temporary HandRaise test, then start your session.</span></li>
+            </ol>
+            <button type="button" className="text-button welcome-dismiss" onClick={() => setShowWelcome(false)}>Continue to dashboard <span aria-hidden="true">→</span></button>
+          </section>
+        )}
 
         <div className="exercise-selector" role="group" aria-label="Exercise testing mode">
           <span className="exercise-selector-label">ANALYSIS MODE</span>
@@ -259,7 +284,7 @@ export function CameraView() {
               <div className="corner corner-tl" /><div className="corner corner-tr" />
               <div className="corner corner-bl" /><div className="corner corner-br" />
               {isCameraActive && <div className="camera-overlay-top"><span className="overlay-live"><span />LIVE</span><span className="overlay-resolution">640 × 480</span></div>}
-              {isCameraActive && <div className="camera-overlay-bottom"><span className={`detection-indicator ${pose.status === "detected" ? "detection-indicator-on" : ""}`} />{visionMessage}</div>}
+              {isCameraActive && <div className="camera-overlay-bottom"><span className={`detection-indicator ${pose.status === "detected" ? "detection-indicator-on" : ""}`} />{visionMessage}{pose.status === "initializing" && <span className="processing-label">PROCESSING</span>}</div>}
             </div>
 
             {cameraError && <p className="error-message" role="alert">{cameraError}</p>}
@@ -285,7 +310,7 @@ export function CameraView() {
             <section className="side-card workout-card" aria-label="Workout session controls">
               <div className="side-card-heading"><span className="card-index">01</span><span>WORKOUT SESSION</span><span className="heading-rule" /></div>
               <div className="workout-readout"><div><span>SESSION TIME</span><strong>{formattedTime}</strong></div><div><span>MODE</span><strong>{displayMode}</strong></div></div>
-              <div className="workout-status-line"><span className={`tracking-indicator ${workoutStatus === "running" ? "tracking-tracked" : ""}`} />{workoutStatus === "running" ? "Workout in progress" : workoutStatus === "paused" ? "Workout paused" : workoutStatus === "ended" ? "Session complete" : "Ready to begin"}</div>
+              <div className="workout-status-line" aria-live="polite"><span className={`tracking-indicator ${workoutStatus === "running" && pose.status === "detected" ? "tracking-tracked" : ""}`} />{sessionStatusMessage}</div>
               <div className="workout-controls">
                 {workoutStatus === "idle" || workoutStatus === "ended" ? <button className="button button-start" onClick={startWorkout} disabled={cameraState === "loading"}><span className="button-camera-icon">▶</span>Start workout</button> : null}
                 {workoutStatus === "running" ? <button className="button button-secondary" onClick={pauseWorkout}>Ⅱ Pause</button> : null}
@@ -405,9 +430,9 @@ export function CameraView() {
           </section>
         </div>
 
-        <section className="analytics-section demo-section" aria-label="How FormGuard works">
-          <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />GUIDED DEMO</p><h2>How FormGuard <span>reads movement.</span></h2></div><span className="analytics-caption">NO SIMULATED LIVE RESULTS</span></div>
-          <div className="demo-steps"><article><span>01</span><h3>Camera pose detection</h3><p>MediaPipe runs in the browser on the live camera frames and returns visible body landmarks. Video remains on this device.</p></article><article><span>02</span><h3>Movement analysis</h3><p>The squat analyzer calculates a knee angle from the most visible hip, knee and ankle points, then follows the movement phase.</p></article><article><span>03</span><h3>Repetition counting</h3><p>A rep is counted only after the analyzer sees a complete standing, descent, bottom, ascent and standing sequence.</p></article><article><span>04</span><h3>Rule-based coaching</h3><p>Coaching uses measured depth, tracking confidence and movement phase. Unavailable measurements are left blank.</p></article></div>
+        <section className="analytics-section demo-section" aria-label="About FormGuard and how it works">
+          <div className="analytics-heading"><div><p className="eyebrow"><span className="eyebrow-line" />ABOUT / HOW IT WORKS</p><h2>How FormGuard <span>reads movement.</span></h2></div><span className="analytics-caption">NO SIMULATED LIVE RESULTS</span></div>
+          <div className="demo-steps"><article><span>01</span><h3>MediaPipe pose estimation</h3><p>MediaPipe Tasks Vision processes live frames in your browser and detects visible body landmarks. Video stays on this device.</p></article><article><span>02</span><h3>Landmarks &amp; joint angles</h3><p>For squat analysis, the most visible hip, knee and ankle landmarks are used to calculate a measured 2D knee angle.</p></article><article><span>03</span><h3>Rule-based repetition counting</h3><p>The analyzer follows movement phases and counts only after it observes a complete standing, descent, bottom, ascent and standing sequence.</p></article><article><span>04</span><h3>Real-time feedback</h3><p>Feedback responds to tracking visibility and measured movement state. It does not provide medical advice or claim to assess injury risk.</p></article></div>
         </section>
 
         <footer className="page-footer"><span>FORMGUARD <span className="footer-separator">/</span> MOVE WELL, FEEL GOOD.</span><span>BUILT FOR YOUR EVERYDAY BEST <span className="footer-heart">♥</span></span></footer>
