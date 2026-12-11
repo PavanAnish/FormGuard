@@ -239,10 +239,10 @@ export default function WorkoutPlanPage() {
             const isOpen = expanded === day.weekday;
             const est = duration(day);
             return (
-              <section className={`plan-day${isOpen ? " plan-day-open" : ""}${day.restDay ? " plan-day-rest" : ""}${complete ? " plan-day-complete" : ""}`} key={day.weekday}>
+              <section className={`plan-day${isToday ? " plan-day-today" : ""}${isOpen ? " plan-day-open" : ""}${day.restDay ? " plan-day-rest" : ""}${complete ? " plan-day-complete" : ""}`} key={day.weekday}>
                 <button type="button" className="plan-day-summary" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : day.weekday)}>
                   <span className="plan-day-index">{String(day.weekday + 1).padStart(2, "0")}</span>
-                  <span className="plan-day-date"><strong>{WEEKDAYS[day.weekday]}</strong><small>{date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}{isToday ? " · TODAY" : ""}</small></span>
+                  <span className="plan-day-date"><strong>{WEEKDAYS[day.weekday]}</strong><small>{date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}{isToday && <em className="plan-today-pill">TODAY</em>}</small></span>
                   <span className="plan-day-main"><strong>{day.restDay ? "Recovery day" : day.title}</strong><small>{day.category}</small></span>
                   <span className="plan-day-meta">{day.restDay ? <><b className="plan-rest-tag">REST</b><small>Recharge and reset</small></> : <><b>{day.exercises.filter((exercise) => !exercise.skipped).length} EXERCISES</b><small>ABOUT {est} MIN</small></>}</span>
                   <span className={`plan-status${complete ? " plan-status-done" : ""}`}>{day.restDay ? "Recovery" : complete ? "Completed" : "Planned"}</span>
@@ -254,10 +254,10 @@ export default function WorkoutPlanPage() {
                     <div className="plan-day-actions">
                       {!day.restDay && <>
                         <Link className="plan-small-button plan-start-guided" href={`/guided?weekday=${day.weekday}`}>Start guided ↗</Link>
-                        <button type="button" className="plan-small-button" onClick={() => toggleComplete(day)}>{complete ? "Undo completion" : "Mark complete"}</button>
-                        <button type="button" className="plan-small-button" onClick={() => setReschedule(reschedule === day.weekday ? null : day.weekday)}>Reschedule</button>
+                        <button type="button" className={`plan-small-button plan-complete-button${complete ? " is-done" : ""}`} onClick={() => toggleComplete(day)}>{complete ? "Undo completion" : "Mark complete"}</button>
+                        <button type="button" className="plan-small-button plan-secondary-button" onClick={() => setReschedule(reschedule === day.weekday ? null : day.weekday)}>Reschedule</button>
                       </>}
-                      <button type="button" className="plan-small-button" onClick={() => toggleRest(day)}>{day.restDay ? "Make workout day" : "Set as rest day"}</button>
+                      <button type="button" className="plan-small-button plan-secondary-button" onClick={() => toggleRest(day)}>{day.restDay ? "Make workout day" : "Set as rest day"}</button>
                     </div>
                   </div>
                   {reschedule === day.weekday && !day.restDay && <div className="plan-reschedule">
