@@ -50,17 +50,9 @@ export default function GuidedWorkoutPage() {
       const savedRecords = parseGuidedWorkouts(window.localStorage.getItem(GUIDED_WORKOUTS_KEY));
       recordsRef.current = savedRecords;
       setRecords(savedRecords);
-      const todayKey = localDateKey(new Date());
       const existingRun =
         (requestedRunId ? savedRecords.find((record) => record.id === requestedRunId) : undefined) ??
-        savedRecords.find((record) => record.weekday === day && record.status === "in_progress") ??
-        savedRecords.find(
-          (record) =>
-            record.weekday === day &&
-            record.status === "completed" &&
-            record.completedAt !== null &&
-            localDateKey(new Date(record.completedAt)) === todayKey,
-        );
+        savedRecords.find((record) => record.weekday === day && record.status === "in_progress");
       if (existingRun) {
         setRun(existingRun);
       } else {

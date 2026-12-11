@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyLiveSessionToGuidedAndPlan, isGuidedWorkoutRecord, parseGuidedWorkouts } from "./guidedWorkout.ts";
+import { applyLiveSessionToGuidedAndPlan, getNextWorkoutFromPlanAndGuided, isGuidedWorkoutRecord, parseGuidedWorkouts } from "./guidedWorkout.ts";
 import { createDefaultWorkoutPlan, dateForWeekday, localDateKey } from "./workoutPlan.ts";
 
 const record = {
@@ -50,4 +50,44 @@ test("ending live training completes the guided workout and marks the workout pl
   assert.equal(result.updatedRun?.sets.length, 1);
   assert.equal(result.updatedRun?.sets[0]?.actualReps, 12);
   assert.ok(result.plan.completedOn.includes(localDateKey(dateForWeekday(0, now))));
+});
+
+test("next workout recommends remaining guided sets first, then upcoming workout plan days", () => {
+  const plan = createDefaultWorkoutPlan();
+  const mondayExercise = plan.days[0].exercises[0];
+  const inProgressRun = {
+    ...record,
+    id: "guided-in-progress",
+    weekday: 0,
+    status: "in_progress",
+    sets: [{
+      id: "s1",
+      planExerciseId: mondayExercise.id,
+      exerciseId: mondayExercise.exerciseId,
+      setNumber: 1,
+      targetReps: mondayExercise.targetReps,
+      actualReps: 8,
+      durationSeconds: 30,
+      trackingInterruptions: 0,
+      completedAt: "2026-12-11T10:00:00.000Z",
+    }],
+  };
+
+  const fromGuided = getNextWorkoutFromPlanAndGuided({
+    plan,
+    records: [inProgressRun],
+    now: new Date(2026, 11, 7, 9, 0, 0),
+  });
+  assert.equal(fromGuided?.source, "guided");
+  assert.equal(fromGuided?.exerciseId, mondayExercise.exerciseId);
+  assert.equal(fromGuided?.nextSetNumber, 2);
+
+  const fromPlan = getNextWorkoutFromPlanAndGuided({
+    plan,
+    records: [],
+    now: new Date(2026, 11, 7, 9, 0, 0),
+  });
+  assert.equal(fromPlan?.source, "plan");
+  assert.equal(fromPlan?.weekday, 0);
+  assert.equal(fromPlan?.exerciseId, mondayExercise.exerciseId);
 });

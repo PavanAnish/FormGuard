@@ -4,10 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import {
+  getNextWorkoutFromPlanAndGuided,
   GUIDED_WORKOUTS_KEY,
   parseGuidedWorkouts,
   persistLiveSessionToGuidedAndPlan,
   readActiveGuidedContext,
+  writeActiveGuidedContext,
+  type GuidedWorkoutRecord,
+  type NextWorkoutRecommendation,
 } from "@/lib/guidedWorkout";
 import { EXERCISES, parseWorkoutPlan, WORKOUT_PLAN_KEY } from "@/lib/workoutPlan";
 import { usePoseDetection, type PoseFrameHandler } from "@/hooks/usePoseDetection";
@@ -69,6 +73,15 @@ export function CameraView() {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [guidedContext, setGuidedContext] = useState<GuidedLaunchContext | null>(null);
   const [guidedCompleted, setGuidedCompleted] = useState(false);
+  const [completedSetCount, setCompletedSetCount] = useState<number>(0);
+  const [nextWorkout, setNextWorkout] = useState<NextWorkoutRecommendation | null>(null);
+  const [completionNotice, setCompletionNotice] = useState<{
+    reps: number;
+    durationSeconds: number;
+    exerciseName: string;
+    setCount: number;
+    guidedTitle: string | null;
+  } | null>(null);
   const session = useWorkoutSession();
   const squat = useSquatAnalysis();
   const pushUp = usePushUpAnalysis();
@@ -236,6 +249,31 @@ export function CameraView() {
     return null;
   }, []);
 
+  const refreshNextWorkout = useCallback((contextOverride?: GuidedLaunchContext | null) => {
+    try {
+      const plan = parseWorkoutPlan(window.localStorage.getItem(WORKOUT_PLAN_KEY));
+      const records = parseGuidedWorkouts(window.localStorage.getItem(GUIDED_WORKOUTS_KEY));
+      const active = contextOverride !== undefined ? contextOverride : resolveGuidedContext();
+      const rec = getNextWorkoutFromPlanAndGuided({
+        plan,
+        records,
+        activeContext: active
+          ? {
+              guidedRunId: active.guidedRunId,
+              weekday: active.weekday,
+              planExerciseId: active.planExerciseId,
+              setNumber: active.setNumber,
+              exerciseId: exerciseMode === "handraise" ? "squat" : exerciseMode,
+              title: active.title,
+            }
+          : null,
+      });
+      setNextWorkout(rec);
+    } catch {
+      setNextWorkout(null);
+    }
+  }, [exerciseMode, resolveGuidedContext]);
+
   useEffect(() => {
     mountedRef.current = true;
     try {
@@ -253,9 +291,15 @@ export function CameraView() {
           }
         }
       }
-      setGuidedContext(resolveGuidedContext());
+      const initialCtx = resolveGuidedContext();
+      setGuidedContext(initialCtx);
+      refreshNextWorkout(initialCtx);
     } catch { /* Ignore URL or storage parsing errors. */ }
-    const syncContext = () => setGuidedContext(resolveGuidedContext());
+    const syncContext = () => {
+      const nextCtx = resolveGuidedContext();
+      setGuidedContext(nextCtx);
+      refreshNextWorkout(nextCtx);
+    };
     window.addEventListener("storage", syncContext);
     window.addEventListener("focus", syncContext);
     return () => {
@@ -264,7 +308,7 @@ export function CameraView() {
       window.removeEventListener("focus", syncContext);
       releaseCamera();
     };
-  }, [releaseCamera, resolveGuidedContext]);
+  }, [releaseCamera, resolveGuidedContext, refreshNextWorkout]);
 
   const isCameraActive = cameraState === "active";
   const workoutStatus = session.workout.status;
@@ -286,6 +330,8 @@ export function CameraView() {
     else if (exerciseMode === "calf_raise") calfRaise.reset();
     else handRaise.reset();
     coaching.reset();
+    setCompletionNotice(null);
+    setGuidedCompleted(false);
     session.start(exerciseMode);
   }, [isCameraActive, startCamera, squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, lateralRaise.reset, shoulderPress.reset, highKnees.reset, calfRaise.reset, handRaise.reset, coaching.reset, session.start, exerciseMode]);
 
@@ -302,6 +348,7 @@ export function CameraView() {
     else handRaise.reset();
     coaching.reset();
     setEndedSession(undefined);
+    setCompletionNotice(null);
   }, [squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, lateralRaise.reset, shoulderPress.reset, highKnees.reset, calfRaise.reset, handRaise.reset, coaching.reset]);
 
   const pauseWorkout = useCallback(() => {
@@ -335,6 +382,8 @@ export function CameraView() {
     const saved = session.end();
     setEndedSession(saved);
     const activeContext = guidedContext ?? resolveGuidedContext();
+    let setCount = 1;
+    let isGuidedDone = false;
     if (saved && activeContext) {
       const updated = persistLiveSessionToGuidedAndPlan(window.localStorage, {
         guidedRunId: activeContext.guidedRunId,
@@ -344,10 +393,68 @@ export function CameraView() {
         session: saved,
       });
       setGuidedContext(activeContext);
-      setGuidedCompleted(Boolean(updated));
+      isGuidedDone = Boolean(updated);
+      setGuidedCompleted(isGuidedDone);
+      if (updated) {
+        setCount = updated.sets.length;
+        setCompletedSetCount(setCount);
+      }
     }
+    if (saved) {
+      setCompletionNotice({
+        reps: saved.repetitions,
+        durationSeconds: saved.durationSeconds,
+        exerciseName: displayMode,
+        setCount,
+        guidedTitle: isGuidedDone && activeContext ? activeContext.title : null,
+      });
+    }
+    refreshNextWorkout(activeContext ?? null);
     stopCamera();
-  }, [session.end, guidedContext, resolveGuidedContext, stopCamera]);
+  }, [session.end, guidedContext, resolveGuidedContext, displayMode, refreshNextWorkout, stopCamera]);
+
+  const trackNextWorkout = useCallback((rec: NextWorkoutRecommendation) => {
+    selectExercise(rec.exerciseId);
+    let runId = rec.guidedRunId;
+    if (!runId) {
+      try {
+        const existingRecords = parseGuidedWorkouts(window.localStorage.getItem(GUIDED_WORKOUTS_KEY));
+        const inProgress = existingRecords.find((record) => record.weekday === rec.weekday && record.status === "in_progress");
+        if (inProgress) {
+          runId = inProgress.id;
+        } else {
+          runId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+          const newRun: GuidedWorkoutRecord = {
+            id: runId,
+            title: rec.dayTitle,
+            weekday: rec.weekday,
+            startedAt: new Date().toISOString(),
+            completedAt: null,
+            status: "in_progress",
+            sets: [],
+            skippedExercises: [],
+          };
+          window.localStorage.setItem(GUIDED_WORKOUTS_KEY, JSON.stringify([newRun, ...existingRecords].slice(0, 50)));
+        }
+      } catch {
+        runId = `${Date.now()}`;
+      }
+    }
+    const nextCtx: GuidedLaunchContext = {
+      guidedRunId: runId,
+      weekday: rec.weekday,
+      planExerciseId: rec.planExerciseId,
+      setNumber: rec.nextSetNumber,
+      title: rec.dayTitle,
+    };
+    writeActiveGuidedContext(window.localStorage, {
+      ...nextCtx,
+      exerciseId: rec.exerciseId,
+    });
+    setGuidedContext(nextCtx);
+    setGuidedCompleted(false);
+    refreshNextWorkout(nextCtx);
+  }, [selectExercise, refreshNextWorkout]);
 
   const resetWorkout = useCallback(() => {
     if (exerciseMode === "squat") squat.reset();
@@ -363,6 +470,7 @@ export function CameraView() {
     session.reset(exerciseMode);
     if (!isCameraActive) session.pause();
     setEndedSession(undefined);
+    setCompletionNotice(null);
   }, [squat.reset, pushUp.reset, curl.reset, jumpingJacks.reset, lateralRaise.reset, shoulderPress.reset, highKnees.reset, calfRaise.reset, handRaise.reset, coaching.reset, session.reset, session.pause, exerciseMode, isCameraActive]);
 
   const visionMessage = pose.status === "initializing"
@@ -397,6 +505,62 @@ export function CameraView() {
           </div>
           <div className="session-chip"><span className="session-chip-icon">✳</span> {guidedContext ? `GUIDED WORKOUT · ${guidedContext.title.toUpperCase()}` : "FREE TRAINING SESSION"}</div>
         </div>
+
+        {completionNotice && (
+          <div className="workout-complete-toast" role="status" aria-live="polite">
+            <div className="workout-complete-toast-main">
+              <span className="workout-complete-badge">✓ {completionNotice.setCount} {completionNotice.setCount === 1 ? "SET" : "SETS"} COMPLETED</span>
+              <div>
+                <strong>{completionNotice.guidedTitle ? `${completionNotice.guidedTitle} · ${completionNotice.exerciseName}` : `${completionNotice.exerciseName} session saved`}</strong>
+                <p>{completionNotice.reps} reps · {String(Math.floor(completionNotice.durationSeconds / 60)).padStart(2, "0")}:{String(completionNotice.durationSeconds % 60).padStart(2, "0")}{completionNotice.guidedTitle ? " · Marked complete in Guided Workout, Workout Plan, and Progress." : " · Saved to Progress."}</p>
+              </div>
+            </div>
+            <div className="workout-complete-toast-actions">
+              {completionNotice.guidedTitle && guidedContext ? (
+                <>
+                  <Link className="button button-secondary" href={`/guided?weekday=${guidedContext.weekday}&guidedRun=${encodeURIComponent(guidedContext.guidedRunId)}`}>Guided ↗</Link>
+                  <Link className="button button-secondary" href="/plan">Plan ↗</Link>
+                </>
+              ) : null}
+              <Link className="button button-secondary" href="/progress">Progress ↗</Link>
+              {nextWorkout && !isWorkoutActive && (
+                <button type="button" className="button button-start" onClick={() => trackNextWorkout(nextWorkout)}>
+                  Track Next: {nextWorkout.exerciseName} →
+                </button>
+              )}
+              <button type="button" className="text-button" onClick={() => setCompletionNotice(null)} aria-label="Dismiss workout completion notification">Dismiss</button>
+            </div>
+          </div>
+        )}
+
+        {nextWorkout && (
+          <div className="next-workout-bar" aria-label="Next planned workout">
+            <div className="next-workout-info">
+              <span className="next-workout-tag">
+                {nextWorkout.source === "guided"
+                  ? "NEXT IN GUIDED WORKOUT"
+                  : nextWorkout.isToday
+                    ? "UP NEXT · TODAY'S PLAN"
+                    : `UP NEXT · ${nextWorkout.weekdayLabel.toUpperCase()}`}
+              </span>
+              <strong>{nextWorkout.dayTitle} · {nextWorkout.exerciseName}</strong>
+              <span>Set {nextWorkout.nextSetNumber} of {nextWorkout.sets} · {nextWorkout.targetReps} target reps</span>
+            </div>
+            <div className="next-workout-actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={isWorkoutActive || (exerciseMode === nextWorkout.exerciseId && guidedContext?.guidedRunId === nextWorkout.guidedRunId && nextWorkout.guidedRunId !== null)}
+                onClick={() => trackNextWorkout(nextWorkout)}
+              >
+                {exerciseMode === nextWorkout.exerciseId && guidedContext?.guidedRunId === nextWorkout.guidedRunId && nextWorkout.guidedRunId !== null
+                  ? "Tracking now ✓"
+                  : `Track ${nextWorkout.exerciseName} →`}
+              </button>
+              <Link className="text-button" href="/plan">View Plan ↗</Link>
+            </div>
+          </div>
+        )}
 
         {showWelcome && (
           <section className="welcome-panel" aria-labelledby="welcome-title">
@@ -618,7 +782,7 @@ export function CameraView() {
             )}
             {guidedCompleted && guidedContext && (
               <div className="guided-complete-banner" role="status">
-                <strong>GUIDED WORKOUT COMPLETED</strong>
+                <strong>GUIDED WORKOUT COMPLETED · {completedSetCount} {completedSetCount === 1 ? "SET" : "SETS"} RECORDED</strong>
                 <p>This session is now marked complete in Guided Workout, Workout Plan, and Progress.</p>
                 <div className="guided-complete-links">
                   <Link className="button button-secondary" href={`/guided?weekday=${guidedContext.weekday}&guidedRun=${encodeURIComponent(guidedContext.guidedRunId)}`}>Guided Workout ↗</Link>
