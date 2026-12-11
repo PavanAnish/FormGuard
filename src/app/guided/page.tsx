@@ -4,7 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { FITNESS_PROFILE_KEY, parseFitnessProfile } from "@/lib/fitnessProfile";
-import { GUIDED_WORKOUTS_KEY, parseGuidedWorkouts, type GuidedSetResult, type GuidedWorkoutRecord } from "@/lib/guidedWorkout";
+import {
+  clearActiveGuidedContext,
+  GUIDED_WORKOUTS_KEY,
+  parseGuidedWorkouts,
+  writeActiveGuidedContext,
+  type GuidedSetResult,
+  type GuidedWorkoutRecord,
+} from "@/lib/guidedWorkout";
 import { EXERCISES, localDateKey, parseWorkoutPlan, WORKOUT_PLAN_KEY, type PlanExercise, type TrackedExerciseId, type WorkoutPlan } from "@/lib/workoutPlan";
 import { isCompletedWorkoutSession, parseCompletedWorkoutSessions, WORKOUT_SESSIONS_KEY, type CompletedWorkoutSession } from "@/lib/workoutSessions";
 import "./guided.css";
@@ -34,6 +41,7 @@ export default function GuidedWorkoutPage() {
     try {
       const params = new URLSearchParams(window.location.search);
       const requestedDay = Number(params.get("weekday"));
+      const requestedRunId = params.get("guidedRun");
       const day = Number.isInteger(requestedDay) && requestedDay >= 0 && requestedDay <= 6 ? requestedDay : (new Date().getDay() + 6) % 7;
       setWeekday(day);
       const savedPlan = parseWorkoutPlan(window.localStorage.getItem(WORKOUT_PLAN_KEY));
@@ -42,12 +50,27 @@ export default function GuidedWorkoutPage() {
       const savedRecords = parseGuidedWorkouts(window.localStorage.getItem(GUIDED_WORKOUTS_KEY));
       recordsRef.current = savedRecords;
       setRecords(savedRecords);
-      const initialRun: GuidedWorkoutRecord = { id: freshId(), title: savedPlan.days[day]!.title, weekday: day, startedAt: new Date().toISOString(), completedAt: null, status: "in_progress", sets: [], skippedExercises: [] };
-      const nextRecords = [initialRun, ...savedRecords].slice(0, 50);
-      recordsRef.current = nextRecords;
-      setRecords(nextRecords);
-      setRun(initialRun);
-      window.localStorage.setItem(GUIDED_WORKOUTS_KEY, JSON.stringify(nextRecords));
+      const todayKey = localDateKey(new Date());
+      const existingRun =
+        (requestedRunId ? savedRecords.find((record) => record.id === requestedRunId) : undefined) ??
+        savedRecords.find((record) => record.weekday === day && record.status === "in_progress") ??
+        savedRecords.find(
+          (record) =>
+            record.weekday === day &&
+            record.status === "completed" &&
+            record.completedAt !== null &&
+            localDateKey(new Date(record.completedAt)) === todayKey,
+        );
+      if (existingRun) {
+        setRun(existingRun);
+      } else {
+        const initialRun: GuidedWorkoutRecord = { id: freshId(), title: savedPlan.days[day]!.title, weekday: day, startedAt: new Date().toISOString(), completedAt: null, status: "in_progress", sets: [], skippedExercises: [] };
+        const nextRecords = [initialRun, ...savedRecords].slice(0, 50);
+        recordsRef.current = nextRecords;
+        setRecords(nextRecords);
+        setRun(initialRun);
+        window.localStorage.setItem(GUIDED_WORKOUTS_KEY, JSON.stringify(nextRecords));
+      }
     } catch {
       const defaultPlan = parseWorkoutPlan(null);
       setPlan(defaultPlan);
@@ -76,9 +99,69 @@ export default function GuidedWorkoutPage() {
   }, []);
 
   useEffect(() => {
+    if (!run || !day) return;
+    if (run.status === "in_progress" && currentExercise && !day.restDay) {
+      writeActiveGuidedContext(window.localStorage, {
+        guidedRunId: run.id,
+        weekday,
+        planExerciseId: currentExercise.id,
+        setNumber: currentSetNumber,
+        exerciseId: currentExercise.exerciseId,
+        title: day.title,
+      });
+    } else {
+      clearActiveGuidedContext(window.localStorage);
+    }
+  }, [run, day, weekday, currentExercise, currentSetNumber]);
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      if (!run) return;
+      try {
+        const latestRecords = parseGuidedWorkouts(window.localStorage.getItem(GUIDED_WORKOUTS_KEY));
+        const updated = latestRecords.find((record) => record.id === run.id);
+        if (updated && (updated.status !== run.status || updated.sets.length !== run.sets.length)) {
+          recordsRef.current = latestRecords;
+          setRecords(latestRecords);
+          setRun(updated);
+          if (updated.status === "completed") {
+            setAttempt(null);
+            setFoundSession(null);
+            setNotice("");
+          }
+        }
+        setPlan(parseWorkoutPlan(window.localStorage.getItem(WORKOUT_PLAN_KEY)));
+      } catch { /* Ignore storage read errors during background sync. */ }
+    };
+    window.addEventListener("storage", syncFromStorage);
+    window.addEventListener("focus", syncFromStorage);
+    const onVisibility = () => { if (document.visibilityState === "visible") syncFromStorage(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("storage", syncFromStorage);
+      window.removeEventListener("focus", syncFromStorage);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [run]);
+
+  useEffect(() => {
     if (!attempt || foundSession || paused) return;
     const poll = () => {
       try {
+        if (run) {
+          const latestRecords = parseGuidedWorkouts(window.localStorage.getItem(GUIDED_WORKOUTS_KEY));
+          const updated = latestRecords.find((record) => record.id === run.id);
+          if (updated && updated.status === "completed") {
+            recordsRef.current = latestRecords;
+            setRecords(latestRecords);
+            setRun(updated);
+            setPlan(parseWorkoutPlan(window.localStorage.getItem(WORKOUT_PLAN_KEY)));
+            setAttempt(null);
+            setFoundSession(null);
+            setNotice("");
+            return;
+          }
+        }
         const latest = parseCompletedWorkoutSessions(window.localStorage.getItem(WORKOUT_SESSIONS_KEY));
         const newSessions = latest.filter((session) => !attempt.baseline.includes(session.id));
         const matching = newSessions.find((session) => session.exercise === attempt.exerciseId);
@@ -94,7 +177,7 @@ export default function GuidedWorkoutPage() {
     poll();
     const timer = window.setInterval(poll, 1200);
     return () => window.clearInterval(timer);
-  }, [attempt, foundSession, paused]);
+  }, [attempt, foundSession, paused, run]);
 
   useEffect(() => {
     if (restRemaining <= 0 || paused) return;
@@ -165,6 +248,18 @@ export default function GuidedWorkoutPage() {
     finishRun(run, "ended_early");
   };
 
+  const startFreshRun = () => {
+    if (!plan || !day) return;
+    const fresh: GuidedWorkoutRecord = { id: freshId(), title: day.title, weekday, startedAt: new Date().toISOString(), completedAt: null, status: "in_progress", sets: [], skippedExercises: [] };
+    persistRun(fresh);
+    setExerciseIndex(0);
+    setAttempt(null);
+    setFoundSession(null);
+    setRestRemaining(0);
+    setPaused(false);
+    setNotice("");
+  };
+
   const totalPlannedSets = exercises.reduce((total, exercise) => total + exercise.sets, 0);
   const completedSetCount = run?.sets.length ?? 0;
   const progress = totalPlannedSets ? Math.min(100, Math.round(completedSetCount / totalPlannedSets * 100)) : 0;
@@ -177,14 +272,14 @@ export default function GuidedWorkoutPage() {
       {notice && <div className="guided-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
       <section className="guided-progress" aria-label="Workout progress"><div><strong>SESSION PROGRESS</strong><span>{progress}%</span></div><div className="guided-progress-track"><span style={{ width: `${progress}%` }} /></div><small>{completedSetCount} sets recorded from completed Live Training sessions · {run?.skippedExercises.length ?? 0} exercises skipped</small></section>
 
-      {!loaded || !plan || !run ? <p className="guided-loading">Loading your saved workout…</p> : day?.restDay ? <section className="guided-empty"><span>✳</span><h2>A recovery day is on the schedule.</h2><p>Choose a workout day from your plan to start a guided session.</p><Link href="/plan">Back to Workout Plan ↗</Link></section> : isFinished ? <section className="guided-finish"><span className="guided-finish-mark">✓</span><p className="guided-eyebrow"><span /> {run.status === "completed" ? "SESSION SAVED" : "SESSION ENDED"}</p><h2>{run.status === "completed" ? "Good work. Your sets are in." : "Your workout was ended."}</h2><p>{run.sets.length} completed sets · {run.skippedExercises.length} skipped exercises. Actual repetitions and durations are saved from Live Training.</p><div className="guided-finish-actions"><Link href="/progress">View Progress ↗</Link><Link href="/plan">Back to plan ↗</Link></div></section> : <div className="guided-layout">
+      {!loaded || !plan || !run ? <p className="guided-loading">Loading your saved workout…</p> : day?.restDay ? <section className="guided-empty"><span>✳</span><h2>A recovery day is on the schedule.</h2><p>Choose a workout day from your plan to start a guided session.</p><Link href="/plan">Back to Workout Plan ↗</Link></section> : isFinished ? <section className="guided-finish"><span className="guided-finish-mark">✓</span><p className="guided-eyebrow"><span /> {run.status === "completed" ? "SESSION SAVED" : "SESSION ENDED"}</p><h2>{run.status === "completed" ? "Good work. Your sets are in." : "Your workout was ended."}</h2><p>{run.sets.length} completed sets · {run.skippedExercises.length} skipped exercises. Actual repetitions and durations are saved from Live Training.</p><div className="guided-finish-actions"><Link href="/progress">View Progress ↗</Link><Link href="/plan">Back to plan ↗</Link><button type="button" className="guided-cancel-wait" onClick={startFreshRun}>Start new workout</button></div></section> : <div className="guided-layout">
         <section className="guided-current">
           <div className="guided-exercise-head"><span className="guided-number">{String(exerciseIndex + 1).padStart(2, "0")}</span><div><p className="guided-eyebrow"><span /> CURRENT EXERCISE</p><h2>{currentInfo?.name ?? "Workout complete"}</h2><span className="guided-orientation">CAMERA · {currentInfo?.orientation.toUpperCase()}</span></div></div>
           {currentExercise && currentInfo && <>
             <p className="guided-instruction">{currentInfo.instructions}</p>
             <div className="guided-targets"><div><span>SET</span><strong>{Math.min(currentSetNumber, currentExercise.sets)}<i> / {currentExercise.sets}</i></strong></div><div><span>TARGET REPS</span><strong>{currentExercise.targetReps}</strong></div><div><span>REST</span><strong>{currentExercise.restSeconds}<i> sec</i></strong></div></div>
             {restRemaining > 0 && <div className="guided-rest" role="timer"><span>REST BEFORE THE NEXT SET</span><strong>{time(restRemaining)}</strong><button type="button" onClick={() => setRestRemaining(0)}>Skip rest</button></div>}
-            {foundSession ? <div className="guided-result"><p className="guided-eyebrow"><span /> LIVE TRAINING SESSION DETECTED</p><div className="guided-actual"><div><span>ACTUAL REPS</span><strong>{foundSession.repetitions}</strong></div><div><span>TARGET REPS</span><strong>{currentExercise.targetReps}</strong></div><div><span>DURATION</span><strong>{time(foundSession.durationSeconds)}</strong></div></div><p>Actual count comes from the {currentInfo.name} analyzer. It is stored separately from the target.</p><button type="button" onClick={completeSet}>Record set {currentSetNumber} <span>→</span></button></div> : <div className="guided-actions"><a className="guided-start" href="/" target="formguard-live-training" onClick={(event) => { if (paused || restRemaining > 0 || attempt) { event.preventDefault(); return; } startTrackedSet(); }} aria-disabled={paused || restRemaining > 0 || !!attempt}>{attempt ? "WAITING FOR LIVE SESSION…" : "Start this set in Live Training"}<span aria-hidden="true">↗</span></a><p>In that tab, select <strong>{currentInfo.name}</strong>, start the camera and workout, then end the analyzer session after your set. Your real detected result will appear here.</p>{attempt && <button type="button" className="guided-cancel-wait" onClick={() => { setAttempt(null); setNotice("Set matching stopped. Any Live Training session remains saved in your regular history."); }}>Cancel waiting</button>}</div>}
+            {foundSession ? <div className="guided-result"><p className="guided-eyebrow"><span /> LIVE TRAINING SESSION DETECTED</p><div className="guided-actual"><div><span>ACTUAL REPS</span><strong>{foundSession.repetitions}</strong></div><div><span>TARGET REPS</span><strong>{currentExercise.targetReps}</strong></div><div><span>DURATION</span><strong>{time(foundSession.durationSeconds)}</strong></div></div><p>Actual count comes from the {currentInfo.name} analyzer. It is stored separately from the target.</p><button type="button" onClick={completeSet}>Record set {currentSetNumber} <span>→</span></button></div> : <div className="guided-actions"><a className="guided-start" href={`/?guidedRun=${encodeURIComponent(run.id)}&weekday=${weekday}&exercise=${currentExercise.exerciseId}&planExerciseId=${encodeURIComponent(currentExercise.id)}&set=${currentSetNumber}`} target="formguard-live-training" onClick={(event) => { if (paused || restRemaining > 0 || attempt) { event.preventDefault(); return; } startTrackedSet(); }} aria-disabled={paused || restRemaining > 0 || !!attempt}>{attempt ? "WAITING FOR LIVE SESSION…" : "Start this set in Live Training"}<span aria-hidden="true">↗</span></a><p>In that tab, <strong>{currentInfo.name}</strong> will be selected automatically. Start the camera and workout, then click <strong>End workout</strong> when you finish — your guided workout, workout plan, and progress will all be marked complete.</p>{attempt && <button type="button" className="guided-cancel-wait" onClick={() => { setAttempt(null); setNotice("Set matching stopped. Any Live Training session remains saved in your regular history."); }}>Cancel waiting</button>}</div>}
             <div className="guided-edit-row"><label>Replace this movement<select value={currentExercise.exerciseId} disabled={Boolean(attempt)} onChange={(event) => replaceExercise(event.target.value as TrackedExerciseId)}>{EXERCISE_IDS.map((id) => <option value={id} key={id}>{EXERCISES[id].name}</option>)}</select></label><button type="button" onClick={skipExercise} disabled={Boolean(attempt)}>Skip exercise</button></div>
           </>}
         </section>

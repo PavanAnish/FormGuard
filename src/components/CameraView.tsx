@@ -1,7 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Navbar } from "@/components/Navbar";
+import {
+  GUIDED_WORKOUTS_KEY,
+  parseGuidedWorkouts,
+  persistLiveSessionToGuidedAndPlan,
+  readActiveGuidedContext,
+} from "@/lib/guidedWorkout";
+import { EXERCISES, parseWorkoutPlan, WORKOUT_PLAN_KEY } from "@/lib/workoutPlan";
 import { usePoseDetection, type PoseFrameHandler } from "@/hooks/usePoseDetection";
 import { useSquatAnalysis } from "@/hooks/useSquatAnalysis";
 import { usePushUpAnalysis } from "@/hooks/usePushUpAnalysis";
@@ -18,6 +26,13 @@ import { useWorkoutSession } from "@/hooks/useWorkoutSession";
 import type { CompletedWorkoutSession } from "@/lib/workoutSessions";
 
 type CameraState = "idle" | "loading" | "active" | "error";
+type GuidedLaunchContext = {
+  guidedRunId: string;
+  weekday: number;
+  planExerciseId: string | null;
+  setNumber: number | null;
+  title: string;
+};
 type ExerciseMode = "squat" | "pushup" | "curl" | "jumping_jacks" | "lateral_raise" | "shoulder_press" | "high_knees" | "calf_raise" | "handraise";
 
 function cameraErrorMessage(error: unknown): string {
@@ -52,6 +67,8 @@ export function CameraView() {
   const [showWelcome, setShowWelcome] = useState(true);
   const [endedSession, setEndedSession] = useState<CompletedWorkoutSession | null | undefined>(undefined);
   const [showAllHistory, setShowAllHistory] = useState(false);
+  const [guidedContext, setGuidedContext] = useState<GuidedLaunchContext | null>(null);
+  const [guidedCompleted, setGuidedCompleted] = useState(false);
   const session = useWorkoutSession();
   const squat = useSquatAnalysis();
   const pushUp = usePushUpAnalysis();
@@ -184,13 +201,70 @@ export function CameraView() {
     return request;
   }, [exerciseMode, handRaise.suspend, pushUp.suspend, curl.suspend, jumpingJacks.suspend, lateralRaise.suspend, shoulderPress.suspend, highKnees.suspend, calfRaise.suspend, releaseCamera, session.pause, squat.suspend]);
 
+  const resolveGuidedContext = useCallback((): GuidedLaunchContext | null => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const guidedRunId = params.get("guidedRun");
+      const weekdayParam = Number(params.get("weekday"));
+      if (guidedRunId && Number.isInteger(weekdayParam) && weekdayParam >= 0 && weekdayParam <= 6) {
+        const plan = parseWorkoutPlan(window.localStorage.getItem(WORKOUT_PLAN_KEY));
+        const dayTitle = plan.days[weekdayParam]?.title ?? "Guided workout";
+        const setParam = Number(params.get("set"));
+        return {
+          guidedRunId,
+          weekday: weekdayParam,
+          planExerciseId: params.get("planExerciseId"),
+          setNumber: Number.isInteger(setParam) && setParam >= 1 ? setParam : null,
+          title: dayTitle,
+        };
+      }
+      const stored = readActiveGuidedContext(window.localStorage);
+      if (stored) {
+        const records = parseGuidedWorkouts(window.localStorage.getItem(GUIDED_WORKOUTS_KEY));
+        const matchingRun = records.find((record) => record.id === stored.guidedRunId);
+        if (matchingRun?.status === "in_progress") {
+          return {
+            guidedRunId: stored.guidedRunId,
+            weekday: stored.weekday,
+            planExerciseId: stored.planExerciseId,
+            setNumber: stored.setNumber,
+            title: stored.title,
+          };
+        }
+      }
+    } catch { /* Ignore URL or storage errors. */ }
+    return null;
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const exercise = params.get("exercise");
+      if (exercise && exercise in EXERCISES) {
+        setExerciseMode(exercise as ExerciseMode);
+      } else {
+        const stored = readActiveGuidedContext(window.localStorage);
+        if (stored && stored.exerciseId in EXERCISES) {
+          const records = parseGuidedWorkouts(window.localStorage.getItem(GUIDED_WORKOUTS_KEY));
+          const matchingRun = records.find((record) => record.id === stored.guidedRunId);
+          if (matchingRun?.status === "in_progress") {
+            setExerciseMode(stored.exerciseId);
+          }
+        }
+      }
+      setGuidedContext(resolveGuidedContext());
+    } catch { /* Ignore URL or storage parsing errors. */ }
+    const syncContext = () => setGuidedContext(resolveGuidedContext());
+    window.addEventListener("storage", syncContext);
+    window.addEventListener("focus", syncContext);
     return () => {
       mountedRef.current = false;
+      window.removeEventListener("storage", syncContext);
+      window.removeEventListener("focus", syncContext);
       releaseCamera();
     };
-  }, [releaseCamera]);
+  }, [releaseCamera, resolveGuidedContext]);
 
   const isCameraActive = cameraState === "active";
   const workoutStatus = session.workout.status;
@@ -258,9 +332,22 @@ export function CameraView() {
   }, [isCameraActive, startCamera, exerciseMode, squat.suspend, pushUp.suspend, curl.suspend, jumpingJacks.suspend, lateralRaise.suspend, shoulderPress.suspend, highKnees.suspend, calfRaise.suspend, session.resume]);
 
   const endWorkout = useCallback(() => {
-    setEndedSession(session.end());
+    const saved = session.end();
+    setEndedSession(saved);
+    const activeContext = guidedContext ?? resolveGuidedContext();
+    if (saved && activeContext) {
+      const updated = persistLiveSessionToGuidedAndPlan(window.localStorage, {
+        guidedRunId: activeContext.guidedRunId,
+        weekday: activeContext.weekday,
+        planExerciseId: activeContext.planExerciseId,
+        setNumber: activeContext.setNumber,
+        session: saved,
+      });
+      setGuidedContext(activeContext);
+      setGuidedCompleted(Boolean(updated));
+    }
     stopCamera();
-  }, [session.end, stopCamera]);
+  }, [session.end, guidedContext, resolveGuidedContext, stopCamera]);
 
   const resetWorkout = useCallback(() => {
     if (exerciseMode === "squat") squat.reset();
@@ -308,7 +395,7 @@ export function CameraView() {
             <h1 id="page-title">Move with <span>confidence.</span></h1>
             <p className="intro-copy">Set up your space. FormGuard will keep an eye on your movement.</p>
           </div>
-          <div className="session-chip"><span className="session-chip-icon">✳</span> FREE TRAINING SESSION</div>
+          <div className="session-chip"><span className="session-chip-icon">✳</span> {guidedContext ? `GUIDED WORKOUT · ${guidedContext.title.toUpperCase()}` : "FREE TRAINING SESSION"}</div>
         </div>
 
         {showWelcome && (
@@ -528,6 +615,17 @@ export function CameraView() {
                 <div className="summary-coaching"><span>COACHING FEEDBACK SUMMARY</span><p>{session.workout.coachingFeedback.length ? [...new Set(session.workout.coachingFeedback)].join(" · ") : "No coaching events were recorded during this session."}</p></div>
                 <p className="insufficient-note">{endedSession?.bottomAngles.length ? `Measured depth differences: ${endedSession.depthDifferences.length ? endedSession.depthDifferences.map((difference) => `${difference.toFixed(1)}°`).join(", ") : "one valid bottom measurement; another completed squat is needed for comparison."}` : "No completed squat bottom angles were measured in this session. Start the camera and complete a squat to create depth analytics."}</p>
               </>
+            )}
+            {guidedCompleted && guidedContext && (
+              <div className="guided-complete-banner" role="status">
+                <strong>GUIDED WORKOUT COMPLETED</strong>
+                <p>This session is now marked complete in Guided Workout, Workout Plan, and Progress.</p>
+                <div className="guided-complete-links">
+                  <Link className="button button-secondary" href={`/guided?weekday=${guidedContext.weekday}&guidedRun=${encodeURIComponent(guidedContext.guidedRunId)}`}>Guided Workout ↗</Link>
+                  <Link className="button button-secondary" href="/plan">Workout Plan ↗</Link>
+                  <Link className="button button-secondary" href="/progress">Progress ↗</Link>
+                </div>
+              </div>
             )}
           </section>
         )}

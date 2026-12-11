@@ -1,6 +1,25 @@
-import { EXERCISES, type TrackedExerciseId } from "./workoutPlan.ts";
+import {
+  dateForWeekday,
+  EXERCISES,
+  localDateKey,
+  parseWorkoutPlan,
+  WORKOUT_PLAN_KEY,
+  type TrackedExerciseId,
+  type WorkoutPlan,
+} from "./workoutPlan.ts";
+import type { CompletedWorkoutSession } from "./workoutSessions.ts";
 
 export const GUIDED_WORKOUTS_KEY = "formguard.guided-workouts.v1";
+export const ACTIVE_GUIDED_CONTEXT_KEY = "formguard.active-guided.v1";
+
+export interface ActiveGuidedContext {
+  guidedRunId: string;
+  weekday: number;
+  planExerciseId: string | null;
+  setNumber: number | null;
+  exerciseId: TrackedExerciseId;
+  title: string;
+}
 
 export interface GuidedSetResult {
   id: string;
@@ -46,5 +65,155 @@ export function parseGuidedWorkouts(raw: string | null): GuidedWorkoutRecord[] {
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter(isGuidedWorkoutRecord).slice(0, 50) : [];
   } catch { return []; }
+}
+
+export interface CompleteGuidedFromLiveInput {
+  guidedRunId: string;
+  weekday: number;
+  planExerciseId?: string | null;
+  setNumber?: number | null;
+  session: CompletedWorkoutSession;
+  records: GuidedWorkoutRecord[];
+  plan: WorkoutPlan;
+  now?: Date;
+}
+
+/**
+ * Records a completed Live Training session onto the matching guided workout run
+ * and marks both the guided run and the workout plan day as completed.
+ */
+export function applyLiveSessionToGuidedAndPlan({
+  guidedRunId,
+  weekday,
+  planExerciseId,
+  setNumber,
+  session,
+  records,
+  plan,
+  now = new Date(),
+}: CompleteGuidedFromLiveInput): {
+  records: GuidedWorkoutRecord[];
+  plan: WorkoutPlan;
+  updatedRun: GuidedWorkoutRecord | null;
+} {
+  if (!session.exercise || !(session.exercise in EXERCISES)) {
+    return { records, plan, updatedRun: null };
+  }
+  const exerciseId = session.exercise as TrackedExerciseId;
+  const safeWeekday = Number.isInteger(weekday) && weekday >= 0 && weekday <= 6 ? weekday : 0;
+  const day = plan.days[safeWeekday];
+  const matchedPlanExercise =
+    day?.exercises.find((item) => item.id === planExerciseId) ??
+    day?.exercises.find((item) => item.exerciseId === exerciseId && !item.skipped) ??
+    day?.exercises.find((item) => item.exerciseId === exerciseId);
+
+  const existing = records.find((record) => record.id === guidedRunId);
+  const baseRun: GuidedWorkoutRecord = existing ?? {
+    id: guidedRunId,
+    title: day?.title ?? EXERCISES[exerciseId].name,
+    weekday: safeWeekday,
+    startedAt: session.date,
+    completedAt: null,
+    status: "in_progress",
+    sets: [],
+    skippedExercises: [],
+  };
+
+  const resolvedPlanExerciseId = matchedPlanExercise?.id ?? planExerciseId ?? `${exerciseId}-day-${safeWeekday}`;
+  const alreadyRecorded = baseRun.sets.some((entry) => entry.id === session.id);
+  const nextSetNumber =
+    typeof setNumber === "number" && Number.isInteger(setNumber) && setNumber >= 1
+      ? setNumber
+      : baseRun.sets.filter((entry) => entry.planExerciseId === resolvedPlanExerciseId).length + 1;
+
+  const setResult: GuidedSetResult = {
+    id: session.id,
+    planExerciseId: resolvedPlanExerciseId,
+    exerciseId,
+    setNumber: nextSetNumber,
+    targetReps: matchedPlanExercise?.targetReps ?? Math.max(1, session.repetitions || 10),
+    actualReps: session.repetitions,
+    durationSeconds: session.durationSeconds,
+    trackingInterruptions: session.trackingInterruptions,
+    completedAt: session.date,
+  };
+
+  const updatedRun: GuidedWorkoutRecord = {
+    ...baseRun,
+    status: "completed",
+    completedAt: session.date,
+    sets: alreadyRecorded ? baseRun.sets : [...baseRun.sets, setResult],
+  };
+
+  const nextRecords = [updatedRun, ...records.filter((record) => record.id !== updatedRun.id)].slice(0, 50);
+  const completedDateKey = localDateKey(dateForWeekday(safeWeekday, now));
+  const nextPlan: WorkoutPlan = {
+    ...plan,
+    completedOn: [...new Set([...plan.completedOn, completedDateKey])].slice(-120),
+  };
+
+  return { records: nextRecords, plan: nextPlan, updatedRun };
+}
+
+/**
+ * Persists a completed Live Training session into Guided Workouts and Workout Plan storage.
+ */
+export function persistLiveSessionToGuidedAndPlan(
+  storage: Storage,
+  params: Omit<CompleteGuidedFromLiveInput, "records" | "plan">,
+): GuidedWorkoutRecord | null {
+  try {
+    const records = parseGuidedWorkouts(storage.getItem(GUIDED_WORKOUTS_KEY));
+    const plan = parseWorkoutPlan(storage.getItem(WORKOUT_PLAN_KEY));
+    const result = applyLiveSessionToGuidedAndPlan({ ...params, records, plan });
+    if (!result.updatedRun) return null;
+    storage.setItem(GUIDED_WORKOUTS_KEY, JSON.stringify(result.records));
+    storage.setItem(WORKOUT_PLAN_KEY, JSON.stringify(result.plan));
+    clearActiveGuidedContext(storage);
+    return result.updatedRun;
+  } catch {
+    return null;
+  }
+}
+
+export function writeActiveGuidedContext(storage: Storage, context: ActiveGuidedContext): void {
+  try {
+    storage.setItem(ACTIVE_GUIDED_CONTEXT_KEY, JSON.stringify(context));
+  } catch { /* Ignore storage errors. */ }
+}
+
+export function clearActiveGuidedContext(storage: Storage): void {
+  try {
+    storage.removeItem(ACTIVE_GUIDED_CONTEXT_KEY);
+  } catch { /* Ignore storage errors. */ }
+}
+
+export function readActiveGuidedContext(storage: Storage): ActiveGuidedContext | null {
+  try {
+    const raw = storage.getItem(ACTIVE_GUIDED_CONTEXT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveGuidedContext>;
+    if (
+      !parsed ||
+      typeof parsed.guidedRunId !== "string" ||
+      !Number.isInteger(parsed.weekday) ||
+      (parsed.weekday ?? -1) < 0 ||
+      (parsed.weekday ?? 7) > 6 ||
+      typeof parsed.exerciseId !== "string" ||
+      !(parsed.exerciseId in EXERCISES)
+    ) {
+      return null;
+    }
+    return {
+      guidedRunId: parsed.guidedRunId,
+      weekday: parsed.weekday!,
+      planExerciseId: typeof parsed.planExerciseId === "string" ? parsed.planExerciseId : null,
+      setNumber: typeof parsed.setNumber === "number" && Number.isInteger(parsed.setNumber) ? parsed.setNumber : null,
+      exerciseId: parsed.exerciseId as TrackedExerciseId,
+      title: typeof parsed.title === "string" ? parsed.title : EXERCISES[parsed.exerciseId as TrackedExerciseId].name,
+    };
+  } catch {
+    return null;
+  }
 }
 
